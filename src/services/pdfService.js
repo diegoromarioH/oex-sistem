@@ -28,7 +28,48 @@ const pdfSeguimientoEnvio=(doc,y,estado,destino,envio,feriados=[],tiemposEntrega
 
 const encabezadoContinuacionEnvio=(doc,envio,totalPaquetes)=>{pdfHeaderEnvio(doc,{titulo:"RECIBO DE ENVÍO",numeroDoc:envio.numero,fechaISO:envio.fechaISO});doc.setFont("helvetica","bold");doc.setFontSize(9.5);doc.setTextColor(...NAVY);doc.text(`${envio.cliente||"Cliente"} · Paquetes (${totalPaquetes}) — continuación`,18,41);return 50;};
 
-export const generarDetalleEnvio=(envio,tarifas,empresa)=>{const doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});pdfHeaderEnvio(doc,{titulo:"RECIBO DE ENVÍO",numeroDoc:envio.numero,fechaISO:envio.fechaISO});let y=45;doc.setFillColor(...PAPEL);doc.roundedRect(14,y-3,182,23,3,3,"F");doc.setFontSize(16);doc.setFont("helvetica","bold");doc.setTextColor(...NAVY);doc.text(String(envio.cliente||"Cliente"),19,y+4);doc.setFontSize(11.5);doc.setFont("helvetica","normal");doc.setTextColor(...GRAFITO);doc.text(`Código: ${envio.clienteCodigo||"—"}`,19,y+10);doc.text(`Destino: ${envio.destino||"—"}`,19,y+15);doc.setFont("helvetica","bold");doc.setTextColor(...NARANJA);doc.text(String(etiquetaEstadoPDF(envio.estado)||"En proceso"),187,y+4,{align:"right"});doc.setFont("helvetica","normal");doc.setTextColor(...GRIS_MEDIO);doc.text(`${numero(envio.totalLibras).toFixed(1)} lb`,187,y+10,{align:"right"});y+=29;y=pdfSeguimientoEnvio(doc,y,envio.estado,envio.destino,envio,envio.feriados||[],envio.tiemposEntrega||null);y+=5;const td=envio.trackings||[];doc.setFont("helvetica","bold");doc.setFontSize(13.5);doc.setTextColor(...NAVY);doc.text(`PAQUETES (${td.length})`,18,y);y+=7;td.forEach((t,i)=>{if(y>238){pdfFooter(doc,"",empresa);doc.addPage();y=encabezadoContinuacionEnvio(doc,envio,td.length);}const tipo=t.tipoEnvio||envio.tipoEnvio,tarifaLb=tarifaPorTipoEnvio(tarifas,envio,tipo),codigo=String(t.tracking||t.codigo||t.almacenId||"—");doc.setFillColor(...(i%2===0?PAPEL:BLANCO));doc.roundedRect(14,y-4,182,12,2,2,"F");doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...GRAFITO);doc.text(codigo.slice(0,42),19,y+.5);doc.setFont("helvetica","normal");doc.setFontSize(10.5);doc.setTextColor(...GRIS_MEDIO);doc.text(tipo,19,y+5.5);doc.text(`${numero(t.peso).toFixed(1)} lb`,56,y+5.5);doc.text(`Tarifa US$ ${tarifaLb.toFixed(2)}/lb`,80,y+5.5);doc.setFont("helvetica","bold");doc.setFontSize(13.5);doc.setTextColor(...NAVY);doc.text(`US$ ${(numero(t.peso)*tarifaLb).toFixed(2)}`,191,y+2.5,{align:"right"});y+=14.5;});const {total}=calcularTotalesTrackings(tarifas,envio,td);const tc=numero(empresa?.tipoCambio);const altoFinal=tc?49:42;if(y+altoFinal>257){pdfFooter(doc,"",empresa);doc.addPage();y=encabezadoContinuacionEnvio(doc,envio,td.length);}y+=2;doc.setDrawColor(...GRIS_CLARO);doc.line(18,y,192,y);y+=8;if(numero(envio.descuento)>0){doc.setFontSize(8.5);doc.setFont("helvetica","normal");doc.setTextColor(...GRAFITO);doc.text(`Descuento: -US$ ${numero(envio.descuento).toFixed(2)}`,18,y);}doc.setFont("helvetica","bold");doc.setFontSize(21);doc.setTextColor(...NARANJA);doc.text(`Total: US$ ${total.toFixed(2)}`,187,y,{align:"right"});if(tc){doc.setFontSize(16);doc.setTextColor(...NAVY);doc.text(`C$ ${(total*tc).toFixed(2)}`,187,y+7,{align:"right"});doc.setFontSize(10);doc.setFont("helvetica","normal");doc.setTextColor(...GRIS_MEDIO);doc.text(`Tipo de cambio: C$ ${tc.toFixed(2)} por US$ 1.00`,187,y+12,{align:"right"});y+=15;}else{y+=8;}doc.setFont("helvetica","normal");doc.setFontSize(10.5);doc.setTextColor(...GRIS_MEDIO);const aviso=doc.splitTextToSize("Todos los paquetes deben estar cancelados en su totalidad antes o al momento de la entrega.",172);doc.text(aviso,18,y+8);doc.setFont("helvetica","bold");doc.setTextColor(...NAVY);doc.text("Gracias por confiar en OEX.",18,y+14);pdfFooter(doc,"",empresa);doc.save(`${envio.numero||"envio"}.pdf`);};
+export const generarDetalleEnvio=(envio,tarifas,empresa)=>{const doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});pdfHeaderEnvio(doc,{titulo:"RECIBO DE ENVÍO",numeroDoc:envio.numero,fechaISO:envio.fechaISO});let y=45;doc.setFillColor(...PAPEL);doc.roundedRect(14,y-3,182,23,3,3,"F");doc.setFontSize(16);doc.setFont("helvetica","bold");doc.setTextColor(...NAVY);doc.text(String(envio.cliente||"Cliente"),19,y+4);doc.setFontSize(11.5);doc.setFont("helvetica","normal");doc.setTextColor(...GRAFITO);doc.text(`Código: ${envio.clienteCodigo||"—"}`,19,y+10);doc.text(`Destino: ${envio.destino||"—"}`,19,y+15);doc.setFont("helvetica","bold");doc.setTextColor(...NARANJA);doc.text(String(etiquetaEstadoPDF(envio.estado)||"En proceso"),187,y+4,{align:"right"});doc.setFont("helvetica","normal");doc.setTextColor(...GRIS_MEDIO);doc.text(`${numero(envio.totalLibras).toFixed(1)} lb`,187,y+10,{align:"right"});y+=29;y=pdfSeguimientoEnvio(doc,y,envio.estado,envio.destino,envio,envio.feriados||[],envio.tiemposEntrega||null);y+=5;const td=envio.trackings||[];doc.setFont("helvetica","bold");doc.setFontSize(13.5);doc.setTextColor(...NAVY);doc.text(`PAQUETES (${td.length})`,18,y);y+=7;
+  td.forEach((t, i) => {
+    const tipo = t.tipoEnvio || envio.tipoEnvio;
+    const tarifaLb = tarifaPorTipoEnvio(tarifas, envio, tipo);
+    const codigo = String(t.tracking || t.codigo || "").trim();
+    const almacenId = String(t.almacenId || t.almacen_id || "").trim();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    const lineasCodigo = codigo ? doc.splitTextToSize(codigo, 123) : [];
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10.5);
+    const lineasAlmacen = almacenId ? doc.splitTextToSize(`ID de almacén: ${almacenId}`, 123) : [];
+    const lineasIdentificacion = Math.max(lineasCodigo.length + lineasAlmacen.length, 1);
+    const yDetalle = (lineasIdentificacion - 1) * 5 + 5.5;
+    const altoFila = yDetalle + 6.5;
+    if (y > 238 || y + altoFila > 256) {
+      pdfFooter(doc, "", empresa);
+      doc.addPage();
+      y = encabezadoContinuacionEnvio(doc, envio, td.length);
+    }
+
+    doc.setFillColor(...(i % 2 === 0 ? PAPEL : BLANCO));
+    doc.roundedRect(14, y - 4, 182, altoFila, 2, 2, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...GRAFITO);
+    lineasCodigo.forEach((linea, indice) => doc.text(linea, 19, y + .5 + indice * 5));
+    if (!codigo && !almacenId) doc.text("—", 19, y + .5);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10.5);
+    doc.setTextColor(...GRIS_MEDIO);
+    lineasAlmacen.forEach((linea, indice) => doc.text(linea, 19, y + .5 + (lineasCodigo.length + indice) * 5));
+    doc.text(tipo, 19, y + yDetalle);
+    doc.text(`${numero(t.peso).toFixed(1)} lb`, 56, y + yDetalle);
+    doc.text(`Tarifa US$ ${tarifaLb.toFixed(2)}/lb`, 80, y + yDetalle);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13.5);
+    doc.setTextColor(...NAVY);
+    doc.text(`US$ ${(numero(t.peso) * tarifaLb).toFixed(2)}`, 191, y + 2.5, { align: "right" });
+    y += altoFila + 2.5;
+  });
+  const {total}=calcularTotalesTrackings(tarifas,envio,td);const tc=numero(empresa?.tipoCambio);const altoFinal=tc?49:42;if(y+altoFinal>257){pdfFooter(doc,"",empresa);doc.addPage();y=encabezadoContinuacionEnvio(doc,envio,td.length);}y+=2;doc.setDrawColor(...GRIS_CLARO);doc.line(18,y,192,y);y+=8;if(numero(envio.descuento)>0){doc.setFontSize(8.5);doc.setFont("helvetica","normal");doc.setTextColor(...GRAFITO);doc.text(`Descuento: -US$ ${numero(envio.descuento).toFixed(2)}`,18,y);}doc.setFont("helvetica","bold");doc.setFontSize(21);doc.setTextColor(...NARANJA);doc.text(`Total: US$ ${total.toFixed(2)}`,187,y,{align:"right"});if(tc){doc.setFontSize(16);doc.setTextColor(...NAVY);doc.text(`C$ ${(total*tc).toFixed(2)}`,187,y+7,{align:"right"});doc.setFontSize(10);doc.setFont("helvetica","normal");doc.setTextColor(...GRIS_MEDIO);doc.text(`Tipo de cambio: C$ ${tc.toFixed(2)} por US$ 1.00`,187,y+12,{align:"right"});y+=15;}else{y+=8;}doc.setFont("helvetica","normal");doc.setFontSize(10.5);doc.setTextColor(...GRIS_MEDIO);const aviso=doc.splitTextToSize("Todos los paquetes deben estar cancelados en su totalidad antes o al momento de la entrega.",172);doc.text(aviso,18,y+8);doc.setFont("helvetica","bold");doc.setTextColor(...NAVY);doc.text("Gracias por confiar en OEX.",18,y+14);pdfFooter(doc,"",empresa);doc.save(`${envio.numero||"envio"}.pdf`);};
 
 // Reporte operativo de paquetes que ya están listos para retirar al proveedor en Bodega OEX.
 // Se agrupa por proveedor y dentro de cada proveedor por tipo/destino.
