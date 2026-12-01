@@ -40,7 +40,7 @@ export default function PaqueteriaRecibo({ prealertas, clientes, tarifas, provee
   }, [trackingsListos]);
 
   return (
-    <div className="card">
+    <div className="card recibo-formulario-nuevo">
       <h3>Generar recibo</h3>
       <p>El recibo puede generarse desde <b>Bodega OEX</b>, aunque el pago al proveedor aún esté pendiente. Debe tener peso registrado y conservará el estado actual del paquete.</p>
 

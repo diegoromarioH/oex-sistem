@@ -4,7 +4,9 @@ import { badgeEstado, esListoParaRetirar } from "../../utils/estadosEnvio";
 import "../../styles/Recibos.css";
 
 export default function ResumenRecibo({ envio, paquetes = envio.trackings?.length ?? 0 }) {
+  const total = numero(envio.total);
   const saldo = numero(envio.saldo);
+  const recibido = Math.max(0, numero(envio.abono ?? (total - saldo)));
   const pendiente = saldo > 0.005;
   const estado = esListoParaRetirar(envio.estado) ? `Listo para retirar · ${envio.estado}` : envio.estado;
   return (
@@ -23,9 +25,26 @@ export default function ResumenRecibo({ envio, paquetes = envio.trackings?.lengt
         {envio.fecha && <small>{envio.fecha}</small>}
       </div>
       <div className="recibo-importe">
-        <small>{pendiente ? "Saldo pendiente" : "Total del recibo"}</small>
-        <strong>${(pendiente ? saldo : numero(envio.total)).toFixed(2)}</strong>
-        {pendiente && <small>Total ${numero(envio.total).toFixed(2)}</small>}
+        {pendiente && (
+          <>
+            <small>Saldo pendiente</small>
+            <strong className="recibo-monto-pendiente">${saldo.toFixed(2)}</strong>
+          </>
+        )}
+        {recibido > 0.005 && (
+          <>
+            <small>Recibido</small>
+            <strong className="recibo-monto-recibido">${recibido.toFixed(2)}</strong>
+          </>
+        )}
+        {pendiente || recibido > 0.005 ? (
+          <small>Total ${total.toFixed(2)}</small>
+        ) : (
+          <>
+            <small>Total del recibo</small>
+            <strong>${total.toFixed(2)}</strong>
+          </>
+        )}
       </div>
     </div>
   );
