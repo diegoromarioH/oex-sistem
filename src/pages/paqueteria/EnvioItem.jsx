@@ -3,6 +3,7 @@ import { useId, useRef, useState } from "react";
 import { Eye, FileDown, Settings2, X } from "lucide-react";
 import { limpiarTelefono } from "../../utils/clientes";
 import { numero } from "../../utils/numero";
+import { tarifaPorTipoEnvio } from "../../utils/calculosPaqueteria";
 import { actualizarTrackingEnvio, actualizarEstadoEnvio, eliminarEnvio } from "../../services/enviosService";
 import { generarDetalleEnvio } from "../../services/pdfService";
 import { confirmarAccionCritica } from "../../services/coreService";
@@ -11,6 +12,11 @@ import Timeline from "../../components/Timeline";
 import FormularioSaldarEnvio from "../../components/FormularioSaldarEnvio";
 import ResumenRecibo from "./ResumenRecibo";
 import PipelineProgress from "../../components/PipelineProgress";
+
+const fechaRecibo = new Intl.DateTimeFormat("es-NI", {
+  dateStyle: "short", timeStyle: "medium", timeZone: "America/Managua"
+});
+const monedaRecibo = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos, mostrarPipeline = true, mostrarTrackingsDirectos = false }) {
   const [expandido, setExpandido] = useState(false);
@@ -110,9 +116,19 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
     </label>
   );
 
+  const fecha = envio.fechaISO ? new Date(envio.fechaISO) : null;
+  const fechaMostrada = fecha && !Number.isNaN(fecha.valueOf()) && String(envio.fechaISO).includes("T")
+    ? fechaRecibo.format(fecha)
+    : envio.fecha || envio.fechaISO || "—";
+  const total = numero(envio.total);
+  const descuento = Math.max(numero(envio.descuento), 0);
+  const subtotal = total === 0 && descuento > 0
+    ? trackings.reduce((suma, tracking) => suma + numero(tracking.peso) * tarifaPorTipoEnvio(tarifas, envio, tracking.tipoEnvio || envio.tipoEnvio), 0)
+    : total + descuento;
+
   const contenidoTrackings = (
     <div className="mini-tracking-list recibo-panel">
-      {!mostrarTrackingsDirectos && <h4>Trackings vinculados ({trackings.length})</h4>}
+      <h4>Trackings vinculados ({trackings.length})</h4>
       {trackings.length === 0 && <p>Este recibo no tiene trackings vinculados.</p>}
       {trackings.map((t, i) => (
         <div className="mini-tracking-row" key={i}>
@@ -151,7 +167,7 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
               }}
             >
               <Eye size={18} aria-hidden="true" />
-              Ver trackings
+              Ver detalle
               <span className="recibo-tracking-cantidad">{trackings.length}</span>
             </button>
             <button type="button" className="btn recibo-descargar-pdf" onClick={descargarPdf}>
@@ -178,14 +194,43 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
         >
           <header className="recibo-trackings-cabecera">
             <div>
-              <h3 id={tituloTrackingsId}>Trackings vinculados ({trackings.length})</h3>
+              <h3 id={tituloTrackingsId}>Detalles de recibo</h3>
               <p>{[envio.numero, envio.cliente].filter(Boolean).join(" · ")}</p>
             </div>
             <button type="button" className="btn btn-ghost" aria-label="Cerrar ventana" onClick={() => ventanaTrackings.current.close()}>
               <X size={20} aria-hidden="true" />
             </button>
           </header>
-          {trackingsAbiertos && contenidoTrackings}
+          {trackingsAbiertos && (
+            <div className="recibo-detalle-cuerpo">
+              <dl className="recibo-detalle-meta">
+                <div><dt>Fecha</dt><dd>{fechaMostrada}</dd></div>
+                <div><dt>Estado</dt><dd><span className={`badge ${badgeEstado(envio.estado)}`}>{envio.estado || "—"}</span></dd></div>
+              </dl>
+              <dl className="recibo-detalle-totales">
+                <div><dt>Subtotal paquetes</dt><dd>{monedaRecibo.format(subtotal)}</dd></div>
+                {descuento > 0 && <div><dt>Descuento</dt><dd>−{monedaRecibo.format(Math.min(descuento, subtotal))}</dd></div>}
+                <div className="recibo-detalle-total"><dt>Total final</dt><dd>{monedaRecibo.format(total)}</dd></div>
+              </dl>
+              <h4>Paquetes vinculados ({trackings.length})</h4>
+              {trackings.length === 0 ? <p>Este recibo no tiene paquetes vinculados.</p> : (
+                <ul className="recibo-detalle-paquetes">
+                  {trackings.map((tracking, indice) => {
+                    const codigo = tracking.tracking || tracking.codigo;
+                    const almacen = tracking.almacenId;
+                    const informacion = [tracking.tipoEnvio || envio.tipoEnvio, tracking.estado || envio.estado].filter(Boolean).join(" · ");
+                    return (
+                      <li key={tracking.id ?? indice}>
+                        <div><strong>{almacen || codigo || "Sin código"}</strong><strong>{numero(tracking.peso).toLocaleString("en-US", { maximumFractionDigits: 2 })} lb</strong></div>
+                        {informacion && <small>{informacion}</small>}
+                        {almacen && codigo && String(almacen) !== String(codigo) && <small>Tracking: {codigo}</small>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
         </dialog>
       ) : expandido && contenidoTrackings}
 
@@ -198,6 +243,7 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
             {rol === "admin" && <button type="button" className="btn btn-danger" onClick={eliminar}>Eliminar</button>}
           </div>
           {!mostrarCobro && <FormularioSaldarEnvio envio={envio} cuentasDinero={cuentasDinero} empresa={empresa} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} />}
+          {mostrarTrackingsDirectos && contenidoTrackings}
         </div>
       )}
 
