@@ -1,6 +1,6 @@
 // src/pages/paqueteria/EnvioItem.jsx
-import { useId, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Eye, FileDown, Settings2, X } from "lucide-react";
 import { limpiarTelefono } from "../../utils/clientes";
 import { numero } from "../../utils/numero";
 import { actualizarTrackingEnvio, actualizarEstadoEnvio, eliminarEnvio } from "../../services/enviosService";
@@ -15,9 +15,10 @@ import PipelineProgress from "../../components/PipelineProgress";
 export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos, mostrarPipeline = true, mostrarTrackingsDirectos = false }) {
   const [expandido, setExpandido] = useState(false);
   const [trackingsAbiertos, setTrackingsAbiertos] = useState(false);
-  const trackingsPanelId = useId();
+  const tituloTrackingsId = useId();
+  const ventanaTrackings = useRef(null);
   const trackings = envio.trackings ?? [];
-  const mostrarTrackings = mostrarTrackingsDirectos ? trackingsAbiertos : expandido;
+  const descargarPdf = () => generarDetalleEnvio(envio, tarifas, empresa);
   const tieneSaldo = numero(envio.saldo) > 0;
   const listo = esListoParaRetirar(envio.estado);
   const mostrarCobro = listo || (envio.estado === "Entregado" && tieneSaldo);
@@ -99,6 +100,39 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
   const idxActual = pipeline.indexOf(envio.estado);
   const estadosRecibo = (idxActual >= idxBodega ? pipeline.slice(Math.max(idxBodega, 0)) : pipeline).filter((e) => e !== "Entregado");
 
+  const selectorEstado = envio.estado !== "Entregado" && (
+    <label className="recibo-cambiar-estado">
+      <span>Cambiar estado</span>
+      <select className="input input-sm" value={envio.estado} onChange={(e) => cambiarEstado(e.target.value)}>
+        {!estadosRecibo.includes(envio.estado) && <option value={envio.estado}>{envio.estado}</option>}
+        {estadosRecibo.map((estado) => <option key={estado} value={estado}>{estado}</option>)}
+      </select>
+    </label>
+  );
+
+  const contenidoTrackings = (
+    <div className="mini-tracking-list recibo-panel">
+      {!mostrarTrackingsDirectos && <h4>Trackings vinculados ({trackings.length})</h4>}
+      {trackings.length === 0 && <p>Este recibo no tiene trackings vinculados.</p>}
+      {trackings.map((t, i) => (
+        <div className="mini-tracking-row" key={i}>
+          <b>{t.tracking || t.codigo || "Sin código"}</b>
+          {t.almacenId && <span className="badge badge-info">Almacén: {t.almacenId} (interno)</span>}
+          <span className="badge badge-neutral">{t.tipoEnvio || envio.tipoEnvio}</span>
+          <span className={`badge ${badgeEstado(t.estado || envio.estado)}`}>{t.estado || envio.estado}</span>
+          <input
+            className="input input-tiny"
+            type="number"
+            defaultValue={t.peso}
+            placeholder="Peso lb"
+            onBlur={(e) => e.target.value !== String(t.peso) && guardarPeso(i, "peso", e.target.value)}
+          />
+          <input className="input input-sm" maxLength={160} defaultValue={t.nota || ""} placeholder="Nota del tracking" onBlur={(e) => e.target.value !== String(t.nota || "") && guardarPeso(i, "nota", e.target.value.slice(0,160))} />
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <article className="recibo-operativo">
       <ResumenRecibo envio={envio} />
@@ -106,59 +140,60 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
       {mostrarCobro && <FormularioSaldarEnvio envio={envio} cuentasDinero={cuentasDinero} empresa={empresa} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} etiquetaBoton={etiquetaCobro} />}
       <div className="recibo-acciones">
         {mostrarTrackingsDirectos && (
-          <button
-            type="button"
-            className="btn recibo-ver-trackings"
-            aria-expanded={trackingsAbiertos}
-            aria-controls={trackingsPanelId}
-            onClick={() => setTrackingsAbiertos((abiertos) => !abiertos)}
-          >
-            {trackingsAbiertos ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-            {trackingsAbiertos ? "Ocultar trackings" : "Ver trackings"}
-            <span className="recibo-tracking-cantidad">{trackings.length}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn recibo-ver-trackings"
+              aria-haspopup="dialog"
+              onClick={() => {
+                ventanaTrackings.current.showModal();
+                setTrackingsAbiertos(true);
+              }}
+            >
+              <Eye size={18} aria-hidden="true" />
+              Ver trackings
+              <span className="recibo-tracking-cantidad">{trackings.length}</span>
+            </button>
+            <button type="button" className="btn recibo-descargar-pdf" onClick={descargarPdf}>
+              <FileDown size={17} aria-hidden="true" />
+              Descargar PDF
+            </button>
+          </>
         )}
         {whatsappUrl && <a className="btn btn-whatsapp" href={`${whatsappUrl}?text=${encodeURIComponent(mensajeEstado)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
         <button type="button" className={`btn ${!mostrarTrackingsDirectos && !mostrarCobro && envio.estado !== "Entregado" ? "btn-primary" : "btn-ghost"}`} aria-expanded={expandido} onClick={() => setExpandido((v) => !v)}>
-          {expandido ? "Cerrar detalles" : "Más opciones"}
+          <Settings2 size={17} aria-hidden="true" />
+          {expandido ? "Cerrar gestión" : "Gestionar recibo"}
         </button>
       </div>
 
-      <div id={trackingsPanelId} hidden={!mostrarTrackings}>
-        {mostrarTrackings && (
-          <div className="mini-tracking-list recibo-panel">
-            <h4>Trackings vinculados ({trackings.length})</h4>
-            {trackings.length === 0 && <p>Este recibo no tiene trackings vinculados.</p>}
-            {trackings.map((t, i) => (
-              <div className="mini-tracking-row" key={i}>
-                <b>{t.tracking || t.codigo || "Sin código"}</b>
-                {t.almacenId && <span className="badge badge-info">Almacén: {t.almacenId} (interno)</span>}
-                <span className="badge badge-neutral">{t.tipoEnvio || envio.tipoEnvio}</span>
-                <span className={`badge ${badgeEstado(t.estado || envio.estado)}`}>{t.estado || envio.estado}</span>
-                <input
-                  className="input input-tiny"
-                  type="number"
-                  defaultValue={t.peso}
-                  placeholder="Peso lb"
-                  onBlur={(e) => e.target.value !== String(t.peso) && guardarPeso(i, "peso", e.target.value)}
-                />
-                <input className="input input-sm" maxLength={160} defaultValue={t.nota || ""} placeholder="Nota del tracking" onBlur={(e) => e.target.value !== String(t.nota || "") && guardarPeso(i, "nota", e.target.value.slice(0,160))} />
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {mostrarTrackingsDirectos && selectorEstado}
+
+      {mostrarTrackingsDirectos ? (
+        <dialog
+          ref={ventanaTrackings}
+          className="recibo-trackings-dialog"
+          aria-labelledby={tituloTrackingsId}
+          onClose={() => setTrackingsAbiertos(false)}
+        >
+          <header className="recibo-trackings-cabecera">
+            <div>
+              <h3 id={tituloTrackingsId}>Trackings vinculados ({trackings.length})</h3>
+              <p>{[envio.numero, envio.cliente].filter(Boolean).join(" · ")}</p>
+            </div>
+            <button type="button" className="btn btn-ghost" aria-label="Cerrar ventana" onClick={() => ventanaTrackings.current.close()}>
+              <X size={20} aria-hidden="true" />
+            </button>
+          </header>
+          {trackingsAbiertos && contenidoTrackings}
+        </dialog>
+      ) : expandido && contenidoTrackings}
 
       {expandido && (
         <div className="recibo-panel">
           <div className="recibo-acciones">
-            {envio.estado !== "Entregado" && (
-              <select className="input input-sm" aria-label="Estado del envío" value={envio.estado} onChange={(e) => cambiarEstado(e.target.value)}>
-                {!estadosRecibo.includes(envio.estado) && <option value={envio.estado}>{envio.estado}</option>}
-                {estadosRecibo.map((e) => <option key={e} value={e}>{e}</option>)}
-              </select>
-            )}
-            <button type="button" className="btn" onClick={() => generarDetalleEnvio(envio, tarifas, empresa)}>Descargar PDF</button>
+            {!mostrarTrackingsDirectos && selectorEstado}
+            {!mostrarTrackingsDirectos && <button type="button" className="btn" onClick={descargarPdf}>Descargar PDF</button>}
             {whatsappUrl && listo && <button type="button" className="btn" onClick={avisarListoParaRetirar} title="Descarga el PDF para adjuntarlo en WhatsApp">Avisar retiro y descargar PDF</button>}
             {rol === "admin" && <button type="button" className="btn btn-danger" onClick={eliminar}>Eliminar</button>}
           </div>

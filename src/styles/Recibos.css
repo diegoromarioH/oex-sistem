@@ -73,6 +73,58 @@
   align-items: center;
 }
 
+.recibo-acciones .recibo-descargar-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.recibo-cambiar-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: .8rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.recibo-cambiar-estado > select {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 38px;
+}
+
+.recibo-trackings-dialog {
+  width: min(640px, calc(100% - 24px));
+  max-height: min(82dvh, 760px);
+  margin: auto;
+  padding: clamp(14px, 3vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+
+.recibo-trackings-dialog::backdrop { background: rgba(3, 12, 28, .6); }
+
+.recibo-trackings-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recibo-trackings-cabecera h3 { margin: 0 0 4px; }
+.recibo-trackings-cabecera p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.recibo-trackings-cabecera > .btn { width: auto; min-width: 40px; min-height: 40px; flex-shrink: 0; }
+.recibo-trackings-dialog .mini-tracking-row > b { overflow-wrap: anywhere; }
+
 .recibo-acciones .btn-whatsapp { text-decoration: none; }
 
 .recibo-abrir { justify-self: start; }
