@@ -23,14 +23,13 @@ import GlobalCreateMenu from "./components/GlobalCreateMenu";
 import logo from "./assets/logo.svg";
 import "./styles/sidebar.css";
 import { conexionGlobalEntrante } from "./utils/globalConnectionBrowser";
-import { LayoutDashboard, Package, Wallet, Users, ShieldCheck, Settings, Receipt, FilePlus, PackagePlus, Bell, Truck, BarChart3, TrendingUp, TrendingDown, Landmark, Calculator, FileBarChart, Activity, BookOpen, Scale, ChevronRight, RefreshCw, PackageSearch, Handshake } from "lucide-react";
+import { LayoutDashboard, Package, Wallet, Users, ShieldCheck, Settings, Receipt, PackagePlus, Bell, Truck, BarChart3, TrendingUp, TrendingDown, Landmark, Calculator, FileBarChart, Activity, BookOpen, Scale, ChevronRight, RefreshCw, PackageSearch, Handshake } from "lucide-react";
 
 const MODULOS = [
   { id: "dashboard", label: "Inicio", color: "var(--mod-dashboard)", icon: LayoutDashboard },
   { id: "paqueteria", label: "Paquetería", color: "var(--mod-paqueteria)", icon: Package, submenu: [
     { subvista: "dashboard", label: "Dashboard", descripcion: "KPIs, filtros y recibos activos", icon: LayoutDashboard },
-    { subvista: "lista", label: "Recibos", descripcion: "Todos los recibos generados", icon: Receipt },
-    { subvista: "nuevo", label: "Generar recibo", descripcion: "Crear recibo de trackings listos", icon: FilePlus },
+    { subvista: "lista", label: "Recibos", descripcion: "Generar recibos y consultar el historial", icon: Receipt },
     { subvista: "registrar", label: "Registrar tracking", descripcion: "Alta manual ligada a un cliente", icon: PackagePlus },
     { subvista: "prealertas", label: "Prealertas", descripcion: "Trackings sin confirmar de la landing", icon: Bell },
     { subvista: "activos", label: "Envíos activos", descripcion: "Trackings avanzando por el pipeline", icon: Truck },
@@ -53,7 +52,13 @@ const MODULOS = [
 ];
 const STORAGE_NAVEGACION = { vista: "oex_vista_actual", paqueteria: "oex_subvista_paqueteria", finanzas: "oex_subvista_finanzas" };
 const vistaGuardadaValida = () => { const guardada = localStorage.getItem(STORAGE_NAVEGACION.vista); return MODULOS.some(m => m.id === guardada) ? guardada : "dashboard"; };
-const subvistaGuardadaValida = (moduloId, fallback) => { const modulo = MODULOS.find(m => m.id === moduloId); const key = moduloId === "paqueteria" ? STORAGE_NAVEGACION.paqueteria : STORAGE_NAVEGACION.finanzas; const guardada = localStorage.getItem(key); return modulo?.submenu?.some(s => s.subvista === guardada) ? guardada : fallback; };
+const subvistaGuardadaValida = (moduloId, fallback) => {
+  const modulo = MODULOS.find((m) => m.id === moduloId);
+  const key = moduloId === "paqueteria" ? STORAGE_NAVEGACION.paqueteria : STORAGE_NAVEGACION.finanzas;
+  const guardada = localStorage.getItem(key);
+  if (moduloId === "paqueteria" && guardada === "nuevo") return "lista";
+  return modulo?.submenu?.some((s) => s.subvista === guardada) ? guardada : fallback;
+};
 const detectarTemaSistema = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
 export default function App() {
@@ -102,7 +107,10 @@ export default function App() {
   if (cargandoAuth) return <div className="page">Verificando acceso…</div>;
   if (!session) return <Login onLogin={login} />;
   if (!autorizado) return <Login bloqueado errorInicial={errorAuth} onLogout={logout} />;
-  const auth = { session, usuarioActual }; const moduloActivo = MODULOS.find(m => m.id === vista); const subvistaActiva = vista === "paqueteria" ? subvistaPaqueteria : vista === "finanzas" ? subvistaFinanzas : null;
+  const auth = { session, usuarioActual };
+  const moduloActivo = MODULOS.find((m) => m.id === vista);
+  const subvistaMenuPaqueteria = subvistaPaqueteria === "nuevo" ? "lista" : subvistaPaqueteria;
+  const subvistaActiva = vista === "paqueteria" ? subvistaMenuPaqueteria : vista === "finanzas" ? subvistaFinanzas : null;
   const itemActivo = moduloActivo?.submenu?.find(item => item.subvista === subvistaActiva);
   const propsFinanzas = { pedidos:datos.pedidos, envios:datos.envios, gastos:datos.gastos, ingresos:datos.ingresos, clientes:datos.clientes, prealertas:datos.prealertas, proveedores:datos.proveedores, facturasProveedor:datos.facturasProveedor, cuentasContables:datos.cuentasContables, cuentasDinero:datos.cuentasDinero, balanceApertura:datos.balanceApertura, fechaApertura:datos.fechaApertura, configOperativa, empresa, rol, auth, mostrarToast, cargarDatos:datos.cargarDatos };
   return <div className="app-shell app-shell--sidebar" data-theme={temaResuelto} style={{ "--module-color": moduloActivo?.color }}>
