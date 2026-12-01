@@ -1,5 +1,6 @@
 // src/pages/paqueteria/EnviosList.jsx
 import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { exportarEnviosExcel } from "../../services/excelService";
 import { PIPELINE_MANAGUA, PIPELINE_OMETEPE } from "../../utils/estadosEnvio";
 import EnvioItem from "./EnvioItem";
@@ -11,7 +12,7 @@ import { generarEstadoCuentaCliente } from "../../services/pdfService";
 const desdeBodega = (pipeline) => pipeline.slice(Math.max(pipeline.indexOf("Bodega OEX"), 0));
 const TODOS_LOS_ESTADOS = [...new Set([...desdeBodega(PIPELINE_MANAGUA), ...desdeBodega(PIPELINE_OMETEPE)])];
 
-export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos }) {
+export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos, onToggleGenerar, children }) {
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
   const [filtroPago, setFiltroPago] = useState("");
@@ -60,7 +61,28 @@ export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cu
     <div className="card recibos-card">
       <div className="page-title recibos-title">
         <div><h3>Historial de recibos</h3><small>{filtrados.length} de {envios.length} recibos</small></div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{modoEstadoCuenta && <button className="btn btn-ghost" onClick={seleccionarPendientesVisibles}>Seleccionar pendientes</button>}<button className={`btn ${modoEstadoCuenta ? "btn-primary" : ""}`} onClick={alternarEstadoCuenta}>{modoEstadoCuenta ? "Cancelar estado de cuenta" : "Estado de cuenta"}</button>{modoEstadoCuenta && <button className="btn" disabled={!recibosSeleccionados.length} onClick={generarEstadoCuenta}>Generar ({recibosSeleccionados.length})</button>}<button className="btn recibos-exportar" onClick={() => exportarEnviosExcel(filtrados)}>Exportar Excel</button></div>
+        <div className="recibos-acciones">
+          <button
+            type="button"
+            className={children ? "btn btn-ghost" : "btn btn-primary"}
+            aria-expanded={Boolean(children)}
+            aria-controls="formulario-nuevo-recibo"
+            onClick={onToggleGenerar}
+          >
+            {!children && <Plus size={16} aria-hidden="true" />}
+            {children ? "Cerrar formulario" : "Generar recibo"}
+          </button>
+          {modoEstadoCuenta && <button type="button" className="btn btn-ghost" onClick={seleccionarPendientesVisibles}>Seleccionar pendientes</button>}
+          <button type="button" className={modoEstadoCuenta ? "btn btn-primary" : "btn"} onClick={alternarEstadoCuenta}>
+            {modoEstadoCuenta ? "Cancelar estado de cuenta" : "Estado de cuenta"}
+          </button>
+          {modoEstadoCuenta && <button type="button" className="btn" disabled={!recibosSeleccionados.length} onClick={generarEstadoCuenta}>Generar estado de cuenta ({recibosSeleccionados.length})</button>}
+          <button type="button" className="btn recibos-exportar" onClick={() => exportarEnviosExcel(filtrados)}>Exportar Excel</button>
+        </div>
+      </div>
+
+      <div id="formulario-nuevo-recibo" className="recibos-formulario" hidden={!children}>
+        {children}
       </div>
 
       <div className="recibos-toolbar">
