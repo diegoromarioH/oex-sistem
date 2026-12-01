@@ -80,6 +80,23 @@
   min-height: 40px;
 }
 
+.recibo-cambiar-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: .8rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.recibo-cambiar-estado > select {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 38px;
+}
+
 .recibo-trackings-dialog {
   width: min(640px, calc(100% - 24px));
   max-height: min(82dvh, 760px);

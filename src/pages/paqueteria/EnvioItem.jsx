@@ -1,6 +1,6 @@
 // src/pages/paqueteria/EnvioItem.jsx
 import { useId, useRef, useState } from "react";
-import { Eye, FileDown, X } from "lucide-react";
+import { Eye, FileDown, Settings2, X } from "lucide-react";
 import { limpiarTelefono } from "../../utils/clientes";
 import { numero } from "../../utils/numero";
 import { actualizarTrackingEnvio, actualizarEstadoEnvio, eliminarEnvio } from "../../services/enviosService";
@@ -100,6 +100,16 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
   const idxActual = pipeline.indexOf(envio.estado);
   const estadosRecibo = (idxActual >= idxBodega ? pipeline.slice(Math.max(idxBodega, 0)) : pipeline).filter((e) => e !== "Entregado");
 
+  const selectorEstado = envio.estado !== "Entregado" && (
+    <label className="recibo-cambiar-estado">
+      <span>Cambiar estado</span>
+      <select className="input input-sm" value={envio.estado} onChange={(e) => cambiarEstado(e.target.value)}>
+        {!estadosRecibo.includes(envio.estado) && <option value={envio.estado}>{envio.estado}</option>}
+        {estadosRecibo.map((estado) => <option key={estado} value={estado}>{estado}</option>)}
+      </select>
+    </label>
+  );
+
   const contenidoTrackings = (
     <div className="mini-tracking-list recibo-panel">
       {!mostrarTrackingsDirectos && <h4>Trackings vinculados ({trackings.length})</h4>}
@@ -152,9 +162,12 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
         )}
         {whatsappUrl && <a className="btn btn-whatsapp" href={`${whatsappUrl}?text=${encodeURIComponent(mensajeEstado)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
         <button type="button" className={`btn ${!mostrarTrackingsDirectos && !mostrarCobro && envio.estado !== "Entregado" ? "btn-primary" : "btn-ghost"}`} aria-expanded={expandido} onClick={() => setExpandido((v) => !v)}>
-          {expandido ? "Cerrar detalles" : "Más opciones"}
+          <Settings2 size={17} aria-hidden="true" />
+          {expandido ? "Cerrar gestión" : "Gestionar recibo"}
         </button>
       </div>
+
+      {mostrarTrackingsDirectos && selectorEstado}
 
       {mostrarTrackingsDirectos ? (
         <dialog
@@ -179,12 +192,7 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
       {expandido && (
         <div className="recibo-panel">
           <div className="recibo-acciones">
-            {envio.estado !== "Entregado" && (
-              <select className="input input-sm" aria-label="Estado del envío" value={envio.estado} onChange={(e) => cambiarEstado(e.target.value)}>
-                {!estadosRecibo.includes(envio.estado) && <option value={envio.estado}>{envio.estado}</option>}
-                {estadosRecibo.map((e) => <option key={e} value={e}>{e}</option>)}
-              </select>
-            )}
+            {!mostrarTrackingsDirectos && selectorEstado}
             {!mostrarTrackingsDirectos && <button type="button" className="btn" onClick={descargarPdf}>Descargar PDF</button>}
             {whatsappUrl && listo && <button type="button" className="btn" onClick={avisarListoParaRetirar} title="Descarga el PDF para adjuntarlo en WhatsApp">Avisar retiro y descargar PDF</button>}
             {rol === "admin" && <button type="button" className="btn btn-danger" onClick={eliminar}>Eliminar</button>}
