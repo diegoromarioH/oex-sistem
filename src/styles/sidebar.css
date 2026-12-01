@@ -560,6 +560,45 @@
   max-width: none;
   padding: 14px;
 }
+.recibos-crear {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.recibos-crear h3 { margin: 0 0 4px; }
+.recibos-crear p { margin: 0; color: var(--text-muted); }
+.recibos-crear-boton {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 20px;
+  font-weight: 700;
+}
+.recibos-list .recibo-ver-trackings {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--info);
+  background: var(--info-soft);
+}
+.recibo-tracking-cantidad {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
 .recibos-title { margin: 0 0 10px; gap: 8px; }
 .recibos-title h3 { margin-bottom: 2px; }
 .recibos-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -599,6 +638,7 @@
 @media (max-width: 480px) {
   .recibos-card { padding: 9px; }
   .recibos-title { align-items: stretch; }
+  .recibos-crear-boton { width: 100%; }
   .recibos-acciones > .btn { width: 100%; min-height: 42px; }
   .recibos-toolbar .tracking-filter-group,
   .recibos-toolbar .tracking-filter-group.destino { grid-template-columns: repeat(3, minmax(0, 1fr)); }
