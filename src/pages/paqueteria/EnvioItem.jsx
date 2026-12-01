@@ -1,5 +1,6 @@
 // src/pages/paqueteria/EnvioItem.jsx
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { limpiarTelefono } from "../../utils/clientes";
 import { numero } from "../../utils/numero";
 import { actualizarTrackingEnvio, actualizarEstadoEnvio, eliminarEnvio } from "../../services/enviosService";
@@ -11,8 +12,12 @@ import FormularioSaldarEnvio from "../../components/FormularioSaldarEnvio";
 import ResumenRecibo from "./ResumenRecibo";
 import PipelineProgress from "../../components/PipelineProgress";
 
-export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos, mostrarPipeline = true }) {
+export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuentasDinero = [], auth, mostrarToast, cargarDatos, mostrarPipeline = true, mostrarTrackingsDirectos = false }) {
   const [expandido, setExpandido] = useState(false);
+  const [trackingsAbiertos, setTrackingsAbiertos] = useState(false);
+  const trackingsPanelId = useId();
+  const trackings = envio.trackings ?? [];
+  const mostrarTrackings = mostrarTrackingsDirectos ? trackingsAbiertos : expandido;
   const tieneSaldo = numero(envio.saldo) > 0;
   const listo = esListoParaRetirar(envio.estado);
   const mostrarCobro = listo || (envio.estado === "Entregado" && tieneSaldo);
@@ -100,10 +105,48 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
       {mostrarPipeline && <PipelineProgress estado={envio.estado} destino={envio.destino} />}
       {mostrarCobro && <FormularioSaldarEnvio envio={envio} cuentasDinero={cuentasDinero} empresa={empresa} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} etiquetaBoton={etiquetaCobro} />}
       <div className="recibo-acciones">
+        {mostrarTrackingsDirectos && (
+          <button
+            type="button"
+            className="btn recibo-ver-trackings"
+            aria-expanded={trackingsAbiertos}
+            aria-controls={trackingsPanelId}
+            onClick={() => setTrackingsAbiertos((abiertos) => !abiertos)}
+          >
+            {trackingsAbiertos ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+            {trackingsAbiertos ? "Ocultar trackings" : "Ver trackings"}
+            <span className="recibo-tracking-cantidad">{trackings.length}</span>
+          </button>
+        )}
         {whatsappUrl && <a className="btn btn-whatsapp" href={`${whatsappUrl}?text=${encodeURIComponent(mensajeEstado)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
-        <button type="button" className={`btn ${!mostrarCobro && envio.estado !== "Entregado" ? "btn-primary" : "btn-ghost"}`} aria-expanded={expandido} onClick={() => setExpandido((v) => !v)}>
-          {expandido ? "Cerrar detalles" : "Más"}
+        <button type="button" className={`btn ${!mostrarTrackingsDirectos && !mostrarCobro && envio.estado !== "Entregado" ? "btn-primary" : "btn-ghost"}`} aria-expanded={expandido} onClick={() => setExpandido((v) => !v)}>
+          {expandido ? "Cerrar detalles" : "Más opciones"}
         </button>
+      </div>
+
+      <div id={trackingsPanelId} hidden={!mostrarTrackings}>
+        {mostrarTrackings && (
+          <div className="mini-tracking-list recibo-panel">
+            <h4>Trackings vinculados ({trackings.length})</h4>
+            {trackings.length === 0 && <p>Este recibo no tiene trackings vinculados.</p>}
+            {trackings.map((t, i) => (
+              <div className="mini-tracking-row" key={i}>
+                <b>{t.tracking || t.codigo || "Sin código"}</b>
+                {t.almacenId && <span className="badge badge-info">Almacén: {t.almacenId} (interno)</span>}
+                <span className="badge badge-neutral">{t.tipoEnvio || envio.tipoEnvio}</span>
+                <span className={`badge ${badgeEstado(t.estado || envio.estado)}`}>{t.estado || envio.estado}</span>
+                <input
+                  className="input input-tiny"
+                  type="number"
+                  defaultValue={t.peso}
+                  placeholder="Peso lb"
+                  onBlur={(e) => e.target.value !== String(t.peso) && guardarPeso(i, "peso", e.target.value)}
+                />
+                <input className="input input-sm" maxLength={160} defaultValue={t.nota || ""} placeholder="Nota del tracking" onBlur={(e) => e.target.value !== String(t.nota || "") && guardarPeso(i, "nota", e.target.value.slice(0,160))} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {expandido && (
@@ -120,28 +163,6 @@ export default function EnvioItem({ envio, auditLog, rol, tarifas, empresa, cuen
             {rol === "admin" && <button type="button" className="btn btn-danger" onClick={eliminar}>Eliminar</button>}
           </div>
           {!mostrarCobro && <FormularioSaldarEnvio envio={envio} cuentasDinero={cuentasDinero} empresa={empresa} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} />}
-        </div>
-      )}
-
-      {expandido && (
-        <div className="mini-tracking-list recibo-panel">
-          <h4>Paquetes ({envio.trackings.length})</h4>
-          {envio.trackings.map((t, i) => (
-            <div className="mini-tracking-row" key={i}>
-              <b>{t.tracking || t.codigo || "Sin código"}</b>
-              {t.almacenId && <span className="badge badge-info">Almacén: {t.almacenId} (interno)</span>}
-              <span className="badge badge-neutral">{t.tipoEnvio || envio.tipoEnvio}</span>
-              <span className={`badge ${badgeEstado(t.estado || envio.estado)}`}>{t.estado || envio.estado}</span>
-              <input
-                className="input input-tiny"
-                type="number"
-                defaultValue={t.peso}
-                placeholder="Peso lb"
-                onBlur={(e) => e.target.value !== String(t.peso) && guardarPeso(i, "peso", e.target.value)}
-              />
-              <input className="input input-sm" maxLength={160} defaultValue={t.nota || ""} placeholder="Nota del tracking" onBlur={(e) => e.target.value !== String(t.nota || "") && guardarPeso(i, "nota", e.target.value.slice(0,160))} />
-            </div>
-          ))}
         </div>
       )}
 
