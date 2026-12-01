@@ -59,19 +59,30 @@ export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cu
 
   return (
     <div className="card recibos-card">
+      <div className="recibos-crear">
+        <div>
+          <h3>Recibos de paquetería</h3>
+          <p>Seleccioná un cliente y los trackings que querés incluir.</p>
+        </div>
+        <button
+          type="button"
+          className={`btn recibos-crear-boton ${children ? "btn-ghost" : "btn-primary"}`}
+          aria-expanded={Boolean(children)}
+          aria-controls="formulario-nuevo-recibo"
+          onClick={onToggleGenerar}
+        >
+          {!children && <Plus size={20} aria-hidden="true" />}
+          {children ? "Cerrar formulario" : "Generar recibo"}
+        </button>
+      </div>
+
+      <div id="formulario-nuevo-recibo" className="recibos-formulario" hidden={!children}>
+        {children}
+      </div>
+
       <div className="page-title recibos-title">
         <div><h3>Historial de recibos</h3><small>{filtrados.length} de {envios.length} recibos</small></div>
         <div className="recibos-acciones">
-          <button
-            type="button"
-            className={children ? "btn btn-ghost" : "btn btn-primary"}
-            aria-expanded={Boolean(children)}
-            aria-controls="formulario-nuevo-recibo"
-            onClick={onToggleGenerar}
-          >
-            {!children && <Plus size={16} aria-hidden="true" />}
-            {children ? "Cerrar formulario" : "Generar recibo"}
-          </button>
           {modoEstadoCuenta && <button type="button" className="btn btn-ghost" onClick={seleccionarPendientesVisibles}>Seleccionar pendientes</button>}
           <button type="button" className={modoEstadoCuenta ? "btn btn-primary" : "btn"} onClick={alternarEstadoCuenta}>
             {modoEstadoCuenta ? "Cancelar estado de cuenta" : "Estado de cuenta"}
@@ -79,10 +90,6 @@ export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cu
           {modoEstadoCuenta && <button type="button" className="btn" disabled={!recibosSeleccionados.length} onClick={generarEstadoCuenta}>Generar estado de cuenta ({recibosSeleccionados.length})</button>}
           <button type="button" className="btn recibos-exportar" onClick={() => exportarEnviosExcel(filtrados)}>Exportar Excel</button>
         </div>
-      </div>
-
-      <div id="formulario-nuevo-recibo" className="recibos-formulario" hidden={!children}>
-        {children}
       </div>
 
       <div className="recibos-toolbar">
@@ -116,7 +123,7 @@ export default function EnviosList({ envios, auditLog, rol, tarifas, empresa, cu
 
       <div className="list recibos-list">
         {filtrados.map((e) => (
-          <div key={e.id} style={{ display: "grid", gridTemplateColumns: modoEstadoCuenta && numero(e.saldo) > 0.005 ? "28px minmax(0,1fr)" : "1fr", gap: 8, alignItems: "start" }}>{modoEstadoCuenta && numero(e.saldo) > 0.005 && <input type="checkbox" aria-label={`Seleccionar ${e.numero}`} checked={seleccionados.has(e.id)} onChange={() => toggleSeleccion(e.id)} style={{ marginTop: 18 }} />}<EnvioItem envio={e} auditLog={auditLog} rol={rol} tarifas={tarifas} empresa={empresa} cuentasDinero={cuentasDinero} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} mostrarPipeline={false} /></div>
+          <div key={e.id} style={{ display: "grid", gridTemplateColumns: modoEstadoCuenta && numero(e.saldo) > 0.005 ? "28px minmax(0,1fr)" : "1fr", gap: 8, alignItems: "start" }}>{modoEstadoCuenta && numero(e.saldo) > 0.005 && <input type="checkbox" aria-label={`Seleccionar ${e.numero}`} checked={seleccionados.has(e.id)} onChange={() => toggleSeleccion(e.id)} style={{ marginTop: 18 }} />}<EnvioItem envio={e} auditLog={auditLog} rol={rol} tarifas={tarifas} empresa={empresa} cuentasDinero={cuentasDinero} auth={auth} mostrarToast={mostrarToast} cargarDatos={cargarDatos} mostrarPipeline={false} mostrarTrackingsDirectos /></div>
         ))}
         {filtrados.length === 0 && <p>No hay envíos que coincidan.</p>}
       </div>
