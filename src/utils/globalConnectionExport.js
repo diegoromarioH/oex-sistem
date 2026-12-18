@@ -14,9 +14,10 @@ export function datosExportacionGlobal(r) {
   // Bolsa por defecto cuando el proveedor no identifica el embalaje.
   // Si hay embalajes explícitos pero discrepantes o parciales, revisar manualmente.
   const embalaje = !embalajes.length ? 2 : embalajes.length===rows.length && new Set(embalajes).size===1 ? embalajes[0] : "";
+  const descripcion = [r.detalle?.referencia_global, r.nombre_global, r.cliente_nombre, l.descripcion].find(v=>typeof v==="string" && v.trim())?.trim() || "";
   return {
     GuideNumber: r.almacen_id || "", TrackingId: r.tracking || "",
-    Carrier: l.transportista || t.courier || "", Description: l.descripcion || "",
+    Carrier: l.transportista || t.courier || "", Description: descripcion,
     ShipmentTypeCode: /AEREO|AIR/.test(tipo) ? 2 : /MARITIMO|SEA|OCEAN/.test(tipo) ? 1 : "",
     PackageTypeCode: embalaje,
     Bundles: sum(rows,"bultos"), VolumenCf: sum(rows,"volumen_cf") === "" ? 0 : sum(rows,"volumen_cf"),
