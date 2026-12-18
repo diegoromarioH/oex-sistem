@@ -59,7 +59,7 @@
 .gc-export-empty strong {color:inherit;font-size:14px}
 .gc-export-empty p {font-size:12px;margin:0;max-width:380px;line-height:1.5}
 .gc-export-table {overflow:auto;border:1px solid var(--border);border-radius:12px;max-height:470px;min-width:0}
-.gc-export-table table {border-collapse:separate;border-spacing:0;width:100%;min-width:890px;text-align:left;font-size:13px}
+.gc-export-table table {border-collapse:separate;border-spacing:0;width:100%;min-width:990px;text-align:left;font-size:13px}
 .gc-export-table th,.gc-export-table td {padding:11px 10px;vertical-align:middle;border-bottom:1px solid var(--border)}
 .gc-export-table th {position:sticky;top:0;background:var(--gc-neutral);z-index:1;font-weight:700;font-size:11px;color:var(--muted);white-space:nowrap}
 .gc-export-table tr:last-child td {border-bottom:0}
@@ -73,6 +73,8 @@
 .gc-state-pill {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--gc-state,var(--muted)) 9%,var(--surface));color:color-mix(in srgb,var(--gc-state,var(--muted)) 80%,currentColor)}
 .gc-state-pill i {width:6px;height:6px}
 .gc-col-review {min-width:100px}
+.gc-export-table .gc-package-select {width:100%;min-width:86px;max-width:150px;font-size:12px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:inherit;cursor:pointer}
+.gc-export-table .gc-package-select[aria-invalid=true] {border-color:#b45309}
 .gc-review-status {display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:11px;font-weight:650}
 .gc-review-status.is-pending {color:#b45309}
 .gc-review-status.is-ready {color:#15803d}
