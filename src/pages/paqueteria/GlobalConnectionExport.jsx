@@ -4,12 +4,32 @@ import { COLUMNAS_GLOBAL, datosExportacionGlobal, erroresExportacionGlobal, desc
 
 const labels = {GuideNumber:"Guía",TrackingId:"Tracking",Carrier:"Transportista (opcional)",Description:"Descripción (opcional)",ShipmentTypeCode:"Tipo de envío",PackageTypeCode:"Embalaje",Bundles:"Bultos",VolumenCf:"Volumen (ft³)",WeightLb:"Peso (lb)",LengthIn:"Largo (in)",HeightIn:"Alto (in)",WidthIn:"Ancho (in)",Units:"Unidades",Amount:"Flete USD (0 = automático)"};
 
+// Only use Global Connection's reported status, never infer it from OEX's local state.
+function estadoProveedor(r) {
+  const detalle=r.detalle||{};
+  const normalizar=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+  const filas=detalle.logistica_global?.filas||[];
+  const estados=filas.map(f=>normalizar(f.estado));
+  if(estados.length>1&&new Set(estados).size>1)return {code:"mixed",label:"Estados mixtos"};
+  const raw=detalle.status_global||filas[0]?.estado||"";
+  const status=normalizar(raw);
+  if(status==="on hand")return {code:"on_hand",label:"On Hand"};
+  if(["in transit","en transito"].includes(status))return {code:"in_transit",label:"In Transit"};
+  if(status==="in country")return {code:"in_country",label:"In Country"};
+  return {code:status?"other":"unknown",label:raw||"Sin estado"};
+}
+function coincideEstadoProveedor(r,filtro) {
+  const {code}=estadoProveedor(r);
+  return !filtro|| (filtro==="activos"?["on_hand","in_transit"].includes(code):code===filtro);
+}
+
 export default function GlobalConnectionExport({recepciones, cargando, mostrarToast}) {
   const [seleccion,setSeleccion]=useState({});
   const [ediciones,setEdiciones]=useState({});
   const [buscar,setBuscar]=useState("");
   const [tipo,setTipo]=useState("");
   const [estado,setEstado]=useState("");
+  const [estadoGlobal,setEstadoGlobal]=useState("");
   const [desde,setDesde]=useState("");
   const [hasta,setHasta]=useState("");
   const [soloPendientes,setSoloPendientes]=useState(false);
@@ -19,11 +39,16 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   const visible=rows.filter(({r,data})=>{
     const q=buscar.trim().toLowerCase(), date=(r.fecha_miami||"").slice(0,10);
     return (!q||[data.TrackingId,data.GuideNumber,r.nombre_global,r.cliente_nombre].some(v=>String(v||"").toLowerCase().includes(q)))
-      &&(!tipo||String(data.ShipmentTypeCode)===tipo)&&(!estado||r.estado===estado)
+      &&(!tipo||String(data.ShipmentTypeCode)===tipo)&&(!estado||r.estado===estado)&&coincideEstadoProveedor(r,estadoGlobal)
       &&(!desde||(date&&date>=desde))&&(!hasta||(date&&date<=hasta))
       &&(!soloPendientes||erroresExportacionGlobal(data).some(e=>!e.startsWith("Confirmar")));
   });
-  const selected=rows.filter(({r})=>seleccion[r.id]);
+  const selected=rows.filter(({r})=>seleccion[r.id]&&coincideEstadoProveedor(r,estadoGlobal));
+  const sinEstado=rows.filter(({r})=>estadoProveedor(r).code==="unknown").length;
+  const cambioEstadoGlobal=value=>{
+    setEstadoGlobal(value);
+    setSeleccion(old=>Object.fromEntries(rows.filter(({r})=>old[r.id]&&coincideEstadoProveedor(r,value)).map(({r})=>[r.id,true])));
+  };
   const incomplete=selected.filter(({data})=>erroresExportacionGlobal(data).length);
   const allVisible=visible.length>0&&visible.every(({r})=>seleccion[r.id]);
   const field=(id,key,value)=>setEdiciones(old=>({...old,[id]:{...old[id],[key]:value,...(key==="GuideNumber"?{confirmarGuia:false}:["LengthIn","HeightIn","WidthIn"].includes(key)?{confirmarMedidas:false}:{})}}));
@@ -39,10 +64,12 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
     <div className="gc-export-filters">
       <label>Buscar<input value={buscar} onChange={e=>setBuscar(e.target.value)} placeholder="Tracking, almacén o referencia"/></label>
       <label>Tipo<select value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Todos</option><option value="2">Aéreo</option><option value="1">Marítimo</option></select></label>
+      <label>Estado Global<select value={estadoGlobal} onChange={e=>cambioEstadoGlobal(e.target.value)}><option value="">Todos</option><option value="activos">On Hand + In Transit</option><option value="on_hand">On Hand</option><option value="in_transit">In Transit</option><option value="in_country">In Country</option><option value="mixed">Estados mixtos</option><option value="unknown">Sin estado</option><option value="other">Otros</option></select></label>
       <label>Asignación<select value={estado} onChange={e=>setEstado(e.target.value)}><option value="">Todas</option><option value="sin_asignar">Sin asignar</option><option value="coincidencia">Coincidencia</option><option value="asignado">Asignado</option><option value="ignorado">Ignorado</option></select></label>
       <label>Recibido desde<input type="date" value={desde} onChange={e=>setDesde(e.target.value)}/></label>
       <label>Hasta<input type="date" value={hasta} onChange={e=>setHasta(e.target.value)}/></label>
     </div>
+    {sinEstado>0&&<p className="gc-warning">{sinEstado} paquete(s) sin estado de Global Connection. Actualiza la lectura con el marcador para poder filtrarlos por estado.</p>}
     <div className="gc-export-actions">
       <label className="gc-export-check"><input type="checkbox" checked={allVisible} disabled={!visible.length} onChange={toggleVisible}/> Seleccionar visibles ({visible.length})</label>
       <label className="gc-export-check"><input type="checkbox" checked={soloPendientes} onChange={e=>setSoloPendientes(e.target.checked)}/> Solo datos faltantes</label>
@@ -56,12 +83,12 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
     <div className="gc-export-actions"><label>Embalaje faltante en los seleccionados <select value={embalajeMasivo} onChange={e=>setEmbalajeMasivo(e.target.value)}><option value="">Seleccionar…</option><option value="1">Caja</option><option value="2">Bolsa</option></select></label><button type="button" className="btn btn-secondary" disabled={!embalajeMasivo||!selected.some(({data})=>!data.PackageTypeCode)} onClick={aplicarEmbalaje}>Completar embalaje faltante</button></div>
     {cargando?<p>Cargando paquetes…</p>:!visible.length?<div className="gc-empty"><PackageSearch/><b>No hay paquetes para estos filtros</b></div>:
     <div className="gc-export-table" role="region" aria-label="Paquetes para exportar" tabIndex={0}>
-      <table><thead><tr><th>Sel.</th><th>Almacén / Tracking</th><th>Referencia</th><th>Recepción</th><th>Tipo</th><th>Peso</th><th>Medidas L × A × H</th><th>Revisión</th></tr></thead><tbody>
+      <table><thead><tr><th>Sel.</th><th>Almacén / Tracking</th><th>Referencia</th><th>Recepción</th><th>Estado Global</th><th>Tipo</th><th>Peso</th><th>Medidas L × A × H</th><th>Revisión</th></tr></thead><tbody>
       {visible.map(({r,data})=>{
         const errors=erroresExportacionGlobal(data);
         return <tr key={r.id}><td><input type="checkbox" aria-label={"Seleccionar almacén "+r.almacen_id} checked={!!seleccion[r.id]} onChange={e=>setSeleccion(old=>({...old,[r.id]:e.target.checked}))}/></td>
           <td><b>#{r.almacen_id}</b><small>{r.tracking}</small></td><td>{r.detalle?.referencia_global||r.nombre_global||"—"}</td><td>{r.fecha_miami?.slice(0,10)||"—"}</td>
-          <td>{Number(data.ShipmentTypeCode)===2?"Aéreo":Number(data.ShipmentTypeCode)===1?"Marítimo":"—"}</td><td>{data.WeightLb!==""?data.WeightLb+" lb":"—"}</td>
+          <td>{estadoProveedor(r).label}</td><td>{Number(data.ShipmentTypeCode)===2?"Aéreo":Number(data.ShipmentTypeCode)===1?"Marítimo":"—"}</td><td>{data.WeightLb!==""?data.WeightLb+" lb":"—"}</td>
           <td>{[data.LengthIn,data.WidthIn,data.HeightIn].every(x=>x!=="")?[data.LengthIn,data.WidthIn,data.HeightIn].join(" × "):"—"}</td>
           <td><span className={errors.length?"gc-warning":"gc-export-ready"}>{errors.length?errors.length+" por revisar":"Listo"}</span><button type="button" className="btn btn-ghost" onClick={()=>setAbierto(r.id)}>Revisar</button></td>
         </tr>;
