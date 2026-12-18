@@ -1,3 +1,4 @@
+import { combinarLogisticaGlobal } from "../utils/globalConnectionLogistics";
 import { supabase } from "../supabase";
 import { registrarAuditoria } from "./coreService";
 import { puedeAvanzarEstado } from "../utils/estadosEnvio";
@@ -34,8 +35,15 @@ export async function sincronizarGlobalConnection({ onProgress } = {}){
   return total;
 }
 export async function listarRecepcionesGlobal(){
-  const {data,error}=await supabase.from("global_connection_recepciones").select("*").order("ultima_deteccion",{ascending:false});
-  if(error)throw error; return data||[];
+  const all = [];
+  for (let offset=0; ; offset+=500) {
+    const {data,error}=await supabase.from("global_connection_recepciones")
+      .select("*, tracking_registro:tracking_registros!global_connection_recepciones_tracking_registro_id_fkey(peso,courier,tipo_envio)")
+      .order("ultima_deteccion",{ascending:false}).order("id").range(offset,offset+499);
+    if(error)throw error;
+    all.push(...(data||[]));
+    if(!data || data.length<500) return all;
+  }
 }
 export async function listarRunsGlobal(){
   const {data,error}=await supabase.from("global_connection_sync_runs").select("*").order("creado_en",{ascending:false}).limit(10);
@@ -73,9 +81,10 @@ export async function asignarRecepcionGlobal({recepcion,cliente,destino,tipoEnvi
 
 export async function importarLecturaGlobalConnection(items=[],auth={}){
   if(!Array.isArray(items)||!items.length) throw new Error("No hay paquetes para importar.");
+  if(items.length>1000) throw new Error("Importa como máximo 1,000 paquetes por lectura; divide la lista en varios lotes.");
   const ahora=new Date().toISOString(); let coincidencias=0,nuevos=0,errores=0,actualizados=0,sinCambios=0,finalizados=0;
   const detalle=[];
-  for(const item of items.slice(0,100)){
+  for(const item of items){
     try{
       const tracking=String(item?.tracking||"").trim(), almacenId=String(item?.almacen_id||item?.almacenId||"").trim();
       if(!tracking||!almacenId){errores++;continue}
@@ -99,8 +108,9 @@ export async function importarLecturaGlobalConnection(items=[],auth={}){
         else sinCambios++;
         const {error:e1}=await supabase.from("tracking_registros").update(patch).eq("id",reg.id); if(e1)throw e1;
         const info={origen:"navegador",referencia_global:item?.referencia_global||item?.nombre_global||null,instrucciones_global:item?.instrucciones_global||null,status_global:statusGlobal||null,estado_oex_detectado:estadoMapeado,estado_oex_anterior:anterior,estado_oex_final:patch.estado||anterior};
-        const {data:existRec}=await supabase.from("global_connection_recepciones").select("detalle").eq("almacen_id",almacenId).maybeSingle();
-        const infoFinal={...(existRec?.detalle||{}),...info,referencia_global:referenciaGlobal,instrucciones_global:instruccionesGlobal};
+        const {data:existRec,error:existRecError}=await supabase.from("global_connection_recepciones").select("detalle").eq("almacen_id",almacenId).maybeSingle();
+        if(existRecError)throw existRecError;
+        const infoFinal={...(existRec?.detalle||{}),...info,referencia_global:referenciaGlobal,instrucciones_global:instruccionesGlobal,logistica_global:combinarLogisticaGlobal(existRec?.detalle?.logistica_global,item.logistica_global)};
         const {error:e2}=await supabase.from("global_connection_recepciones").upsert({almacen_id:almacenId,tracking,fecha_miami:fechaMiami,nombre_global:item?.nombre_global||referenciaGlobal||null,estado:"coincidencia",tracking_registro_id:reg.id,ultima_deteccion:ahora,detalle:infoFinal},{onConflict:"almacen_id"}); if(e2)throw e2;
         coincidencias++; detalle.push({tracking,almacenId,statusGlobal,cliente:reg.cliente||null,anterior,final:patch.estado||anterior,accion});
       }else{
@@ -109,12 +119,12 @@ export async function importarLecturaGlobalConnection(items=[],auth={}){
         historico=(hist||[]).find(e=>(e.trackings||[]).some(t=>mismoTracking(t?.codigo,tracking)))||null;
                 const {data:exist,error:e3}=await supabase.from("global_connection_recepciones").select("id,estado,detalle,nombre_global,fecha_miami").eq("almacen_id",almacenId).maybeSingle(); if(e3)throw e3;
         if(historico){
-          const {error:e4}=await supabase.from("global_connection_recepciones").upsert({almacen_id:almacenId,tracking,fecha_miami:fechaMiami,nombre_global:item?.nombre_global||null,estado:"coincidencia",cliente_id:historico.cliente_id||null,cliente_nombre:historico.cliente||null,ultima_deteccion:ahora,detalle:{origen:"navegador",referencia_global:item?.referencia_global||item?.nombre_global||null,instrucciones_global:item?.instrucciones_global||null,status_global:statusGlobal||null,estado_oex_detectado:estadoMapeado,historico_envio_id:historico.id,recibo:historico.numero_envios,estado_historico:historico.estado}},{onConflict:"almacen_id"}); if(e4)throw e4;
+          const {error:e4}=await supabase.from("global_connection_recepciones").upsert({almacen_id:almacenId,tracking,fecha_miami:fechaMiami,nombre_global:item?.nombre_global||null,estado:"coincidencia",cliente_id:historico.cliente_id||null,cliente_nombre:historico.cliente||null,ultima_deteccion:ahora,detalle:{...(exist?.detalle||{}),logistica_global:combinarLogisticaGlobal(exist?.detalle?.logistica_global,item.logistica_global),origen:"navegador",referencia_global:item?.referencia_global||item?.nombre_global||null,instrucciones_global:item?.instrucciones_global||null,status_global:statusGlobal||null,estado_oex_detectado:estadoMapeado,historico_envio_id:historico.id,recibo:historico.numero_envios,estado_historico:historico.estado}},{onConflict:"almacen_id"}); if(e4)throw e4;
           coincidencias++; if(historico.estado==="Entregado")finalizados++; else sinCambios++;
           detalle.push({tracking,almacenId,statusGlobal,cliente:historico.cliente||null,anterior:historico.estado,final:historico.estado,accion:historico.estado==="Entregado"?"ya_finalizado":"historico_existente"});
         }else{
           const estadoRecepcion=exist?.estado==="asignado"?"asignado":"sin_asignar";
-          const detalleRecepcion={...(exist?.detalle||{}),origen:"navegador",referencia_global:referenciaGlobal||exist?.detalle?.referencia_global||exist?.nombre_global||null,instrucciones_global:instruccionesGlobal||exist?.detalle?.instrucciones_global||null,status_global:statusGlobal||exist?.detalle?.status_global||null,estado_oex_detectado:estadoMapeado||exist?.detalle?.estado_oex_detectado||null}; const {error:e4}=await supabase.from("global_connection_recepciones").upsert({almacen_id:almacenId,tracking,fecha_miami:fechaMiami||exist?.fecha_miami||null,nombre_global:referenciaGlobal||exist?.nombre_global||null,estado:estadoRecepcion,ultima_deteccion:ahora,detalle:detalleRecepcion},{onConflict:"almacen_id"}); if(e4)throw e4;
+          const detalleRecepcion={...(exist?.detalle||{}),logistica_global:combinarLogisticaGlobal(exist?.detalle?.logistica_global,item.logistica_global),origen:"navegador",referencia_global:referenciaGlobal||exist?.detalle?.referencia_global||exist?.nombre_global||null,instrucciones_global:instruccionesGlobal||exist?.detalle?.instrucciones_global||null,status_global:statusGlobal||exist?.detalle?.status_global||null,estado_oex_detectado:estadoMapeado||exist?.detalle?.estado_oex_detectado||null}; const {error:e4}=await supabase.from("global_connection_recepciones").upsert({almacen_id:almacenId,tracking,fecha_miami:fechaMiami||exist?.fecha_miami||null,nombre_global:referenciaGlobal||exist?.nombre_global||null,estado:estadoRecepcion,ultima_deteccion:ahora,detalle:detalleRecepcion},{onConflict:"almacen_id"}); if(e4)throw e4;
           if(!exist)nuevos++; detalle.push({tracking,almacenId,statusGlobal,anterior:null,final:"Sin asignar",accion:"sin_asignar"});
         }
       }
