@@ -3,7 +3,7 @@ import template from "./globalConnectionTemplate.js";
 export const COLUMNAS_GLOBAL = ["GuideNumber","TrackingId","Carrier","Description","ShipmentTypeCode","PackageTypeCode","Bundles","VolumenCf","WeightLb","LengthIn","HeightIn","WidthIn","Units","Amount"];
 const positive = n => typeof n === "number" && Number.isFinite(n) && n > 0;
 const sum = (rows, key) => rows.length && rows.every(r => typeof r[key] === "number" && Number.isFinite(r[key])) ? rows.reduce((n,r)=>n+r[key],0) : "";
-export function datosExportacionGlobal(r) {
+export function datosExportacionGlobal(r, tipoEditado) {
   const l = r.detalle?.logistica_global || {};
   const rows = l.filas || [];
   const single = rows.length === 1 ? rows[0] : null;
@@ -14,11 +14,15 @@ export function datosExportacionGlobal(r) {
   // Bolsa por defecto cuando el proveedor no identifica el embalaje.
   // Si hay embalajes explícitos pero discrepantes o parciales, revisar manualmente.
   const embalaje = !embalajes.length ? 2 : embalajes.length===rows.length && new Set(embalajes).size===1 ? embalajes[0] : "";
-  const descripcion = [r.detalle?.referencia_global, r.nombre_global, r.cliente_nombre, l.descripcion].find(v=>typeof v==="string" && v.trim())?.trim() || "";
+  const nombre = [r.detalle?.referencia_global, r.nombre_global, r.cliente_nombre, l.descripcion].find(v=>typeof v==="string" && v.trim())?.trim() || "";
+  const tipoEnvio = tipoEditado ?? (/AEREO|AIR/.test(tipo) ? 2 : /MARITIMO|SEA|OCEAN/.test(tipo) ? 1 : "");
+  const modalidad = Number(tipoEnvio)===2 ? "AÉREO" : Number(tipoEnvio)===1 ? "MARÍTIMO" : "";
+  const descripcion = [nombre, modalidad].filter(Boolean).join(" - ");
+  const courier = [l.transportista, t.courier].map(v=>typeof v==="string"?v.trim():"").find(v=>v&&!/^(?:n\/?a|—|-|sin datos|sin courier)$/i.test(v)) || "N/A";
   return {
     GuideNumber: r.almacen_id || "", TrackingId: r.tracking || "",
-    Carrier: l.transportista || t.courier || "", Description: descripcion,
-    ShipmentTypeCode: /AEREO|AIR/.test(tipo) ? 2 : /MARITIMO|SEA|OCEAN/.test(tipo) ? 1 : "",
+    Carrier: courier, Description: descripcion,
+    ShipmentTypeCode: tipoEnvio,
     PackageTypeCode: embalaje,
     Bundles: sum(rows,"bultos"), VolumenCf: sum(rows,"volumen_cf") === "" ? 0 : sum(rows,"volumen_cf"),
     WeightLb: positive(peso) ? peso : positive(Number(t.peso)) ? Number(t.peso) : "",
@@ -51,7 +55,7 @@ function worksheet(rows) {
     const rowNo=i+2;
     return '<x:row r="'+rowNo+'">'+COLUMNAS_GLOBAL.map((key,col)=>{
       const ref=String.fromCharCode(65+col)+rowNo;
-      const value=row[key];
+      const value=key==="Carrier" ? String(row[key]??"").trim()||"N/A" : row[key];
       // Preserve long identifiers exactly. Numeric GuideNumber follows the supplied
       // template only when it can be represented without losing digits/leading zeroes.
       const isNumber=numeric.has(key) || (key==="GuideNumber" && /^(0|[1-9]\d{0,14})$/.test(String(value)));
