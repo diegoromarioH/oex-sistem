@@ -10,16 +10,19 @@ export function datosExportacionGlobal(r) {
   const t = r.tracking_registro || {};
   const tipo = String(l.instrucciones || r.detalle?.instrucciones_global || t.tipo_envio || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
   const peso = sum(rows,"peso_lb");
+  const embalajes = rows.map(row=>row.embalaje).filter(code=>[1,2].includes(code));
+  // Bolsa por defecto cuando el proveedor no identifica el embalaje.
+  // Si hay embalajes explícitos pero discrepantes o parciales, revisar manualmente.
+  const embalaje = !embalajes.length ? 2 : embalajes.length===rows.length && new Set(embalajes).size===1 ? embalajes[0] : "";
   return {
     GuideNumber: r.almacen_id || "", TrackingId: r.tracking || "",
     Carrier: l.transportista || t.courier || "", Description: l.descripcion || "",
     ShipmentTypeCode: /AEREO|AIR/.test(tipo) ? 2 : /MARITIMO|SEA|OCEAN/.test(tipo) ? 1 : "",
-    PackageTypeCode: rows.length && rows.every(x=>x.embalaje===rows[0].embalaje) ? rows[0].embalaje || "" : "",
+    PackageTypeCode: embalaje,
     Bundles: sum(rows,"bultos"), VolumenCf: sum(rows,"volumen_cf") === "" ? 0 : sum(rows,"volumen_cf"),
     WeightLb: positive(peso) ? peso : positive(Number(t.peso)) ? Number(t.peso) : "",
     LengthIn: single?.dimensiones?.[0] ?? "", HeightIn: single?.dimensiones?.[2] ?? "", WidthIn: single?.dimensiones?.[1] ?? "",
     Units: sum(rows,"unidades"), Amount: 0,
-    confirmarMedidas: false, confirmarGuia: false,
   };
 }
 
@@ -29,8 +32,6 @@ export function erroresExportacionGlobal(row) {
   const errors=[];
   if (!String(row.GuideNumber ?? "").trim() || !/^\d+$/.test(String(row.GuideNumber).trim())) errors.push("GuideNumber");
   if (!String(row.TrackingId ?? "").trim()) errors.push("TrackingId");
-  if (!row.confirmarGuia) errors.push("Confirmar guía");
-  if (!row.confirmarMedidas) errors.push("Confirmar dimensiones");
   for (const key of numeric) {
     const val=row[key], n=Number(val);
     const optionalZero=["VolumenCf","Amount"].includes(key);
@@ -79,7 +80,7 @@ function zipStore(parts) {
 }
 export function generarExcelGlobal(rows) {
   if(!rows.length) throw new Error("Selecciona al menos un paquete.");
-  if(rows.some(r=>erroresExportacionGlobal(r).length)) throw new Error("Completa y confirma los datos de los paquetes seleccionados.");
+  if(rows.some(r=>erroresExportacionGlobal(r).length)) throw new Error("Completa los datos pendientes de los paquetes seleccionados.");
   const ids=rows.map(r=>String(r.GuideNumber).trim());
   if(new Set(ids).size!==ids.length) throw new Error("Hay números de guía repetidos.");
   return zipStore({...template,"xl/worksheets/sheet1.xml":worksheet(rows)});

@@ -47,7 +47,7 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
     return (!q||[data.TrackingId,data.GuideNumber,r.nombre_global,r.cliente_nombre].some(v=>String(v||"").toLowerCase().includes(q)))
       &&(!tipo||String(data.ShipmentTypeCode)===tipo)&&(!estado||r.estado===estado)&&coincideEstadoProveedor(r,estadoGlobal)
       &&(!desde||(date&&date>=desde))&&(!hasta||(date&&date<=hasta))
-      &&(!soloPendientes||erroresExportacionGlobal(data).some(e=>!e.startsWith("Confirmar")));
+      &&(!soloPendientes||erroresExportacionGlobal(data).length>0);
   });
   const selected=rows.filter(({r})=>seleccion[r.id]&&coincideEstadoProveedor(r,estadoGlobal));
   const sinEstado=rows.filter(({r})=>estadoProveedor(r).code==="unknown").length;
@@ -72,10 +72,9 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   },[abierto,Boolean(editRow)]);
   const limpiarFiltros=()=>{setBuscar("");setTipo("");setEstado("");setDesde("");setHasta("");setSoloPendientes(false);};
   const cerrarEditor=()=>setAbierto(null);
-  const field=(id,key,value)=>setEdiciones(old=>({...old,[id]:{...old[id],[key]:value,...(key==="GuideNumber"?{confirmarGuia:false}:["LengthIn","HeightIn","WidthIn"].includes(key)?{confirmarMedidas:false}:{})}}));
+  const field=(id,key,value)=>setEdiciones(old=>({...old,[id]:{...old[id],[key]:value}}));
   const toggleVisible=()=>setSeleccion(old=>({...old,...Object.fromEntries(visible.map(({r})=>[r.id,!allVisible]))}));
-  const confirmarSeleccion=()=>setEdiciones(old=>({...old,...Object.fromEntries(selected.map(({r})=>[r.id,{...old[r.id],confirmarGuia:true,confirmarMedidas:true}]))}));
-  const aplicarEmbalaje=()=>{if(!embalajeMasivo)return;setEdiciones(old=>({...old,...Object.fromEntries(selected.filter(({data})=>!data.PackageTypeCode).map(({r})=>[r.id,{...old[r.id],PackageTypeCode:embalajeMasivo}]))}));};
+  const aplicarEmbalaje=()=>{if(!embalajeMasivo)return;setEdiciones(old=>({...old,...Object.fromEntries(selected.map(({r})=>[r.id,{...old[r.id],PackageTypeCode:embalajeMasivo}]))}));};
   const exportar=()=>{
     try{descargarExcelGlobal(selected.map(({data})=>data));mostrarToast?.("Excel generado con "+selected.length+" paquetes.","success");}
     catch(e){mostrarToast?.(e.message,"error");}
@@ -120,7 +119,7 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
 
     {cargando?<div className="gc-export-empty" role="status"><PackageSearch size={30}/><strong>Cargando paquetes…</strong></div>:!visible.length?<div className="gc-export-empty"><PackageSearch size={30}/><strong>{estadoGlobal.length?"No hay paquetes para estos filtros":"Selecciona al menos un estado"}</strong><p>{sinEstado>0?"Los paquetes sin estado confirmado se mostrarán al actualizar la lectura.":"Puedes cambiar los filtros para ver más resultados."}</p></div>:
     <div className="gc-export-table" role="region" aria-label="Paquetes para exportar" tabIndex={0}>
-      <table><thead><tr><th className="gc-col-check" scope="col">Sel.</th><th scope="col">Almacén / Tracking</th><th scope="col">Referencia</th><th scope="col">Recepción</th><th scope="col">Estado</th><th scope="col">Tipo</th><th scope="col">Peso</th><th scope="col">Medidas L × A × H</th><th scope="col">Revisión</th></tr></thead><tbody>
+      <table><thead><tr><th className="gc-col-check" scope="col">Sel.</th><th scope="col">Almacén / Tracking</th><th scope="col">Referencia</th><th scope="col">Recepción</th><th scope="col">Estado</th><th scope="col">Tipo</th><th scope="col">Embalaje</th><th scope="col">Peso</th><th scope="col">Medidas L × A × H</th><th scope="col">Revisión</th></tr></thead><tbody>
       {visible.map(({r,data})=>{
         const errors=erroresExportacionGlobal(data), status=estadoProveedor(r);
         return <tr key={r.id} className={seleccion[r.id]?"is-selected":""}>
@@ -130,19 +129,20 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
           <td data-label="Recepción" className="gc-nowrap">{r.fecha_miami?.slice(0,10)||"—"}</td>
           <td data-label="Estado"><span className={"gc-state-pill gc-status-"+status.code}><i aria-hidden="true"/>{status.label}</span></td>
           <td data-label="Tipo">{Number(data.ShipmentTypeCode)===2?"Aéreo":Number(data.ShipmentTypeCode)===1?"Marítimo":"—"}</td>
+          <td data-label="Embalaje"><select className="gc-package-select" aria-label={"Embalaje almacén "+r.almacen_id} aria-invalid={errors.includes("PackageTypeCode")||undefined} value={data.PackageTypeCode??""} onChange={e=>field(r.id,"PackageTypeCode",e.target.value)}><option value="">Seleccionar…</option><option value="1">Caja</option><option value="2">Bolsa</option></select></td>
           <td data-label="Peso" className="gc-numeric">{data.WeightLb!==""?data.WeightLb+" lb":"—"}</td>
           <td data-label="Medidas" className="gc-numeric">{[data.LengthIn,data.WidthIn,data.HeightIn].every(x=>x!=="")?[data.LengthIn,data.WidthIn,data.HeightIn].join(" × "):"—"}</td>
-          <td className="gc-col-review"><span className={"gc-review-status "+(errors.length?"is-pending":"is-ready")}>{errors.length?<AlertTriangle size={14}/>:<CheckCircle2 size={14}/>} {errors.length?errors.length+" por revisar":"Listo"}</span><button type="button" className="btn btn-ghost gc-review-btn" onClick={()=>setAbierto(r.id)}>Revisar</button></td>
+          <td className="gc-col-review"><span className={"gc-review-status "+(errors.length?"is-pending":"is-ready")}>{errors.length?<AlertTriangle size={14}/>:<CheckCircle2 size={14}/>} {errors.length?errors.length+" por revisar":"Listo"}</span><button type="button" className="btn btn-ghost gc-review-btn" onClick={()=>setAbierto(r.id)}>{errors.length?"Revisar":"Editar"}</button></td>
         </tr>;
       })}
       </tbody></table>
     </div>}
 
     {selected.length>0&&<div className="gc-export-bulk">
-      <div className="gc-export-section-label"><strong>Revisión de seleccionados</strong><span>{incomplete.length} por revisar</span></div>
+      <div className="gc-export-section-label"><strong>Embalaje de seleccionados</strong><span>{incomplete.length?incomplete.length+" por revisar":"Listos para descargar"}</span></div>
       <div className="gc-export-bulk-grid">
-        <div className="gc-export-bulk-item"><strong>Guía y dimensiones</strong><p>Verifica el ID de almacén y el orden largo × ancho × alto. Si hay varios bultos, revisa sus medidas.</p><button type="button" className="btn btn-secondary" onClick={confirmarSeleccion}>Confirmar guía y dimensiones</button></div>
-        <div className="gc-export-bulk-item"><label htmlFor="gc-bulk-packaging">Embalaje faltante</label><p>Completa solamente los paquetes seleccionados sin tipo de embalaje.</p><div className="gc-bulk-input"><select id="gc-bulk-packaging" value={embalajeMasivo} onChange={e=>setEmbalajeMasivo(e.target.value)}><option value="">Seleccionar…</option><option value="1">Caja</option><option value="2">Bolsa</option></select><button type="button" className="btn btn-secondary" disabled={!embalajeMasivo||!selected.some(({data})=>!data.PackageTypeCode)} onClick={aplicarEmbalaje}>Aplicar</button></div></div>
+        <div className="gc-export-bulk-item"><strong>Guía y dimensiones automáticas</strong><p>Usamos el ID de almacén como guía y las medidas en orden largo × ancho × alto. Solo necesitas revisar los datos faltantes o inválidos.</p></div>
+        <div className="gc-export-bulk-item"><label htmlFor="gc-bulk-packaging">Cambiar embalaje en conjunto</label><p>Bolsa por defecto si Global Connection no indica el embalaje. Puedes cambiarlo por paquete o aplicar otro a todos los seleccionados.</p><div className="gc-bulk-input"><select id="gc-bulk-packaging" value={embalajeMasivo} onChange={e=>setEmbalajeMasivo(e.target.value)}><option value="">Seleccionar…</option><option value="1">Caja</option><option value="2">Bolsa</option></select><button type="button" className="btn btn-secondary" disabled={!embalajeMasivo} onClick={aplicarEmbalaje}>Aplicar a {selected.length}</button></div></div>
       </div>
     </div>}
 
@@ -154,7 +154,6 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
           {key==="ShipmentTypeCode"||key==="PackageTypeCode"?<select aria-invalid={editErrors.includes(key)||undefined} value={editRow.data[key]??""} onChange={e=>field(editRow.r.id,key,e.target.value)}><option value="">Seleccionar…</option><option value="1">{key==="ShipmentTypeCode"?"Marítimo":"Caja"}</option><option value="2">{key==="ShipmentTypeCode"?"Aéreo":"Bolsa"}</option></select>:
             <input aria-invalid={editErrors.includes(key)||undefined} type={COLUMNAS_GLOBAL.indexOf(key)>=4?"number":"text"} min={0} step="any" value={editRow.data[key]??""} onChange={e=>field(editRow.r.id,key,e.target.value)}/>}
         </label>)}</div></section>)}
-        <div className="gc-editor-confirm"><label className="gc-export-check"><input type="checkbox" checked={!!editRow.data.confirmarGuia} onChange={e=>field(editRow.r.id,"confirmarGuia",e.target.checked)}/> Guía verificada</label><label className="gc-export-check"><input type="checkbox" checked={!!editRow.data.confirmarMedidas} onChange={e=>field(editRow.r.id,"confirmarMedidas",e.target.checked)}/> Dimensiones verificadas</label></div>
         {editErrors.length>0&&<p className="gc-export-alert"><AlertTriangle size={17}/> Pendiente: {editErrors.map(k=>labels[k]||k).join(", ")}</p>}
       </div>
       <footer className="gc-editor-footer"><button type="button" className="btn btn-primary" onClick={cerrarEditor}>Terminar revisión</button></footer>
