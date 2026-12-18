@@ -18,9 +18,13 @@ function estadoProveedor(r) {
   if(status==="in country")return {code:"in_country",label:"In Country"};
   return {code:status?"other":"unknown",label:raw||"Sin estado"};
 }
+const ESTADOS_GLOBAL = [
+  {code:"on_hand",label:"On Hand"},
+  {code:"in_transit",label:"In Transit"},
+  {code:"in_country",label:"In Country"}
+];
 function coincideEstadoProveedor(r,filtro) {
-  const {code}=estadoProveedor(r);
-  return !filtro|| (filtro==="activos"?["on_hand","in_transit"].includes(code):code===filtro);
+  return filtro.includes(estadoProveedor(r).code);
 }
 
 export default function GlobalConnectionExport({recepciones, cargando, mostrarToast}) {
@@ -29,7 +33,7 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   const [buscar,setBuscar]=useState("");
   const [tipo,setTipo]=useState("");
   const [estado,setEstado]=useState("");
-  const [estadoGlobal,setEstadoGlobal]=useState("");
+  const [estadoGlobal,setEstadoGlobal]=useState(()=>ESTADOS_GLOBAL.map(e=>e.code));
   const [desde,setDesde]=useState("");
   const [hasta,setHasta]=useState("");
   const [soloPendientes,setSoloPendientes]=useState(false);
@@ -45,9 +49,11 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   });
   const selected=rows.filter(({r})=>seleccion[r.id]&&coincideEstadoProveedor(r,estadoGlobal));
   const sinEstado=rows.filter(({r})=>estadoProveedor(r).code==="unknown").length;
-  const cambioEstadoGlobal=value=>{
-    setEstadoGlobal(value);
-    setSeleccion(old=>Object.fromEntries(rows.filter(({r})=>old[r.id]&&coincideEstadoProveedor(r,value)).map(({r})=>[r.id,true])));
+  const conteoEstados=Object.fromEntries(ESTADOS_GLOBAL.map(e=>[e.code,rows.filter(({r})=>estadoProveedor(r).code===e.code).length]));
+  const cambioEstadoGlobal=(code,checked)=>{
+    const next=checked?[...new Set([...estadoGlobal,code])]:estadoGlobal.filter(e=>e!==code);
+    setEstadoGlobal(next);
+    setSeleccion(old=>Object.fromEntries(rows.filter(({r})=>old[r.id]&&coincideEstadoProveedor(r,next)).map(({r})=>[r.id,true])));
   };
   const incomplete=selected.filter(({data})=>erroresExportacionGlobal(data).length);
   const allVisible=visible.length>0&&visible.every(({r})=>seleccion[r.id]);
@@ -64,10 +70,13 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
     <div className="gc-export-filters">
       <label>Buscar<input value={buscar} onChange={e=>setBuscar(e.target.value)} placeholder="Tracking, almacén o referencia"/></label>
       <label>Tipo<select value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Todos</option><option value="2">Aéreo</option><option value="1">Marítimo</option></select></label>
-      <label>Estado Global<select value={estadoGlobal} onChange={e=>cambioEstadoGlobal(e.target.value)}><option value="">Todos</option><option value="activos">On Hand + In Transit</option><option value="on_hand">On Hand</option><option value="in_transit">In Transit</option><option value="in_country">In Country</option><option value="mixed">Estados mixtos</option><option value="unknown">Sin estado</option><option value="other">Otros</option></select></label>
       <label>Asignación<select value={estado} onChange={e=>setEstado(e.target.value)}><option value="">Todas</option><option value="sin_asignar">Sin asignar</option><option value="coincidencia">Coincidencia</option><option value="asignado">Asignado</option><option value="ignorado">Ignorado</option></select></label>
       <label>Recibido desde<input type="date" value={desde} onChange={e=>setDesde(e.target.value)}/></label>
       <label>Hasta<input type="date" value={hasta} onChange={e=>setHasta(e.target.value)}/></label>
+    </div>
+    <div className="gc-export-actions" role="group" aria-label="Estado Global">
+      <strong>Estado Global</strong>
+      {ESTADOS_GLOBAL.map(e=><label className="gc-export-check" key={e.code}><input type="checkbox" checked={estadoGlobal.includes(e.code)} onChange={ev=>cambioEstadoGlobal(e.code,ev.target.checked)}/>{e.label} ({conteoEstados[e.code]})</label>)}
     </div>
     {sinEstado>0&&<p className="gc-warning">{sinEstado} paquete(s) sin estado de Global Connection. Actualiza la lectura con el marcador para poder filtrarlos por estado.</p>}
     <div className="gc-export-actions">
