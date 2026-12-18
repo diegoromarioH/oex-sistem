@@ -41,7 +41,7 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   const [embalajeMasivo,setEmbalajeMasivo]=useState("");
   const dialogRef=useRef(null);
   const masterRef=useRef(null);
-  const rows=useMemo(()=>recepciones.map(r=>({r,data:{...datosExportacionGlobal(r),...ediciones[r.id]}})),[recepciones,ediciones]);
+  const rows=useMemo(()=>recepciones.map(r=>({r,data:{...datosExportacionGlobal(r,ediciones[r.id]?.ShipmentTypeCode),...ediciones[r.id]}})),[recepciones,ediciones]);
   const visible=rows.filter(({r,data})=>{
     const q=buscar.trim().toLowerCase(), date=(r.fecha_miami||"").slice(0,10);
     return (!q||[data.TrackingId,data.GuideNumber,r.nombre_global,r.cliente_nombre].some(v=>String(v||"").toLowerCase().includes(q)))
