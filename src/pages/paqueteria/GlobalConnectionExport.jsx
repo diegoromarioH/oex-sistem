@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, PackageSearch, Search, AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { Download, PackageSearch, Search, AlertTriangle, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { COLUMNAS_GLOBAL, datosExportacionGlobal, erroresExportacionGlobal, descargarExcelGlobal } from "../../utils/globalConnectionExport";
+
+import { listarVerificacionesDarioGlobal, verificarDarioGlobal } from "../../services/globalConnectionService";
 
 const labels = {GuideNumber:"Guía",TrackingId:"Tracking",Carrier:"Transportista (opcional)",Description:"Descripción (opcional)",ShipmentTypeCode:"Tipo de envío",PackageTypeCode:"Embalaje",Bundles:"Bultos",VolumenCf:"Volumen (ft³)",WeightLb:"Peso (lb)",LengthIn:"Largo (in)",HeightIn:"Alto (in)",WidthIn:"Ancho (in)",Units:"Unidades",Amount:"Flete USD (0 = automático)"};
 
@@ -27,6 +29,13 @@ function coincideEstadoProveedor(r,filtro) {
   return filtro.includes(estadoProveedor(r).code);
 }
 
+const normDario=v=>String(v??"").trim().toUpperCase();
+const DARIO_LABELS={registrado:"Registrado",no_encontrado:"No encontrado",sin_verificar:"Sin verificar"};
+function estadoDario(row,verificaciones){
+  const v=verificaciones[row.r.id];
+  return v&&normDario(v.almacen_id)===normDario(row.data.GuideNumber)&&normDario(v.tracking)===normDario(row.data.TrackingId)?v:{estado:"sin_verificar"};
+}
+
 export default function GlobalConnectionExport({recepciones, cargando, mostrarToast}) {
   const [seleccion,setSeleccion]=useState({});
   const [ediciones,setEdiciones]=useState({});
@@ -37,19 +46,32 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   const [desde,setDesde]=useState("");
   const [hasta,setHasta]=useState("");
   const [soloPendientes,setSoloPendientes]=useState(false);
+  const [filtroDario,setFiltroDario]=useState("");
+  const [verificaciones,setVerificaciones]=useState({});
+  const [cargandoDario,setCargandoDario]=useState(true);
+  const [verificandoDario,setVerificandoDario]=useState(false);
+  const [errorDario,setErrorDario]=useState("");
   const [abierto,setAbierto]=useState(null);
   const [embalajeMasivo,setEmbalajeMasivo]=useState("");
   const dialogRef=useRef(null);
   const masterRef=useRef(null);
   const rows=useMemo(()=>recepciones.map(r=>({r,data:{...datosExportacionGlobal(r,ediciones[r.id]?.ShipmentTypeCode),...ediciones[r.id]}})),[recepciones,ediciones]);
+  const coincideDario=(row,filtro=filtroDario)=>!filtro||estadoDario(row,verificaciones).estado===filtro;
   const visible=rows.filter(({r,data})=>{
     const q=buscar.trim().toLowerCase(), date=(r.fecha_miami||"").slice(0,10);
     return (!q||[data.TrackingId,data.GuideNumber,r.nombre_global,r.cliente_nombre].some(v=>String(v||"").toLowerCase().includes(q)))
       &&(!tipo||String(data.ShipmentTypeCode)===tipo)&&(!estado||r.estado===estado)&&coincideEstadoProveedor(r,estadoGlobal)
       &&(!desde||(date&&date>=desde))&&(!hasta||(date&&date<=hasta))
-      &&(!soloPendientes||erroresExportacionGlobal(data).length>0);
+      &&(!soloPendientes||erroresExportacionGlobal(data).length>0)&&coincideDario({r,data});
   });
-  const selected=rows.filter(({r})=>seleccion[r.id]&&coincideEstadoProveedor(r,estadoGlobal));
+  const selected=rows.filter(row=>seleccion[row.r.id]&&coincideEstadoProveedor(row.r,estadoGlobal)&&coincideDario(row));
+  const registradosSeleccionados=selected.filter(row=>estadoDario(row,verificaciones).estado==="registrado").length;
+  const sinVerificarSeleccionados=selected.filter(row=>estadoDario(row,verificaciones).estado==="sin_verificar").length;
+  const conteoDario=Object.fromEntries(Object.keys(DARIO_LABELS).map(key=>[key,rows.filter(row=>coincideEstadoProveedor(row.r,estadoGlobal)&&estadoDario(row,verificaciones).estado===key).length]));
+  const cargarVerificaciones=async()=>{const data=await listarVerificacionesDarioGlobal();setVerificaciones(Object.fromEntries(data.map(v=>[v.recepcion_id,v])));};
+  useEffect(()=>{let active=true;listarVerificacionesDarioGlobal().then(data=>{if(active)setVerificaciones(Object.fromEntries(data.map(v=>[v.recepcion_id,v])));}).catch(e=>{if(active)setErrorDario(e.message);}).finally(()=>{if(active)setCargandoDario(false);});return()=>{active=false;};},[]);
+  const actualizarDario=async()=>{setVerificandoDario(true);setErrorDario("");try{await verificarDarioGlobal();setSeleccion({});await cargarVerificaciones();mostrarToast?.("Verificación de Darío actualizada.","success");}catch(e){setErrorDario(e.message);mostrarToast?.(e.message,"error");}finally{setVerificandoDario(false);}};
+  const cambiarFiltroDario=value=>{setFiltroDario(value);setSeleccion({});};
   const sinEstado=rows.filter(({r})=>estadoProveedor(r).code==="unknown").length;
   const conteoEstados=Object.fromEntries(ESTADOS_GLOBAL.map(e=>[e.code,rows.filter(({r})=>estadoProveedor(r).code===e.code).length]));
   const cambioEstadoGlobal=(code,checked)=>{
@@ -64,18 +86,20 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
   const someVisible=visible.some(({r})=>seleccion[r.id]);
   const editRow=rows.find(({r})=>r.id===abierto);
   const editErrors=editRow?erroresExportacionGlobal(editRow.data):[];
-  const hayFiltros=Boolean(buscar||tipo||estado||desde||hasta||soloPendientes);
+  const hayFiltros=Boolean(buscar||tipo||estado||desde||hasta||soloPendientes||filtroDario);
   useEffect(()=>{if(masterRef.current)masterRef.current.indeterminate=someVisible&&!allVisible;},[someVisible,allVisible]);
   useEffect(()=>{
     const dialog=dialogRef.current;
     if(abierto&&editRow&&dialog&&!dialog.open)dialog.showModal();
   },[abierto,Boolean(editRow)]);
-  const limpiarFiltros=()=>{setBuscar("");setTipo("");setEstado("");setDesde("");setHasta("");setSoloPendientes(false);};
+  const limpiarFiltros=()=>{setBuscar("");setTipo("");setEstado("");setDesde("");setHasta("");setSoloPendientes(false);setFiltroDario("");setSeleccion({});};
   const cerrarEditor=()=>setAbierto(null);
   const field=(id,key,value)=>setEdiciones(old=>({...old,[id]:{...old[id],[key]:value}}));
   const toggleVisible=()=>setSeleccion(old=>({...old,...Object.fromEntries(visible.map(({r})=>[r.id,!allVisible]))}));
   const aplicarEmbalaje=()=>{if(!embalajeMasivo)return;setEdiciones(old=>({...old,...Object.fromEntries(selected.map(({r})=>[r.id,{...old[r.id],PackageTypeCode:embalajeMasivo}]))}));};
   const exportar=()=>{
+    if(registradosSeleccionados&&!window.confirm(registradosSeleccionados+" paquetes seleccionados ya existen en Darío. ¿Descargar de todas formas?"))return;
+    if(sinVerificarSeleccionados&&!window.confirm(sinVerificarSeleccionados+" paquetes aún no fueron verificados en Darío y podrían duplicarse. ¿Descargar de todas formas?"))return;
     try{descargarExcelGlobal(selected.map(({data})=>data));mostrarToast?.("Excel generado con "+selected.length+" paquetes.","success");}
     catch(e){mostrarToast?.(e.message,"error");}
   };
@@ -100,6 +124,12 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
         <label>Recibido desde<input type="date" value={desde} onChange={e=>setDesde(e.target.value)}/></label>
         <label>Hasta<input type="date" value={hasta} onChange={e=>setHasta(e.target.value)}/></label>
       </div>
+      <div className="gc-export-bulk-item gc-dario-filter">
+        <label htmlFor="gc-dario-registration">Registro en Darío Import</label>
+        <div className="gc-bulk-input"><select id="gc-dario-registration" value={filtroDario} onChange={e=>cambiarFiltroDario(e.target.value)} disabled={cargandoDario||verificandoDario}><option value="">Todos los registros</option><option value="no_encontrado">No registrados en Darío ({conteoDario.no_encontrado})</option><option value="registrado">Ya registrados ({conteoDario.registrado})</option><option value="sin_verificar">Sin verificar ({conteoDario.sin_verificar})</option></select><button type="button" className="btn btn-secondary" disabled={verificandoDario||cargandoDario} onClick={actualizarDario}><RefreshCw size={15}/> {verificandoDario?"Verificando…":"Verificar en Darío"}</button></div>
+        <p>El filtro usa la última verificación disponible. Actualiza antes de exportar y después de cargar paquetes en Darío.</p>
+        {errorDario&&<p role="alert">{errorDario}</p>}
+      </div>
       <div className="gc-export-filterbottom">
         <label className="gc-export-check"><input type="checkbox" checked={soloPendientes} onChange={e=>setSoloPendientes(e.target.checked)}/> Solo datos faltantes</label>
         {hayFiltros&&<button type="button" className="btn btn-ghost" onClick={limpiarFiltros}><X size={15}/> Limpiar filtros</button>}
@@ -119,15 +149,16 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
 
     {cargando?<div className="gc-export-empty" role="status"><PackageSearch size={30}/><strong>Cargando paquetes…</strong></div>:!visible.length?<div className="gc-export-empty"><PackageSearch size={30}/><strong>{estadoGlobal.length?"No hay paquetes para estos filtros":"Selecciona al menos un estado"}</strong><p>{sinEstado>0?"Los paquetes sin estado confirmado se mostrarán al actualizar la lectura.":"Puedes cambiar los filtros para ver más resultados."}</p></div>:
     <div className="gc-export-table" role="region" aria-label="Paquetes para exportar" tabIndex={0}>
-      <table><thead><tr><th className="gc-col-check" scope="col">Sel.</th><th scope="col">Almacén / Tracking</th><th scope="col">Referencia</th><th scope="col">Recepción</th><th scope="col">Estado</th><th scope="col">Tipo</th><th scope="col">Embalaje</th><th scope="col">Peso</th><th scope="col">Medidas L × A × H</th><th scope="col">Revisión</th></tr></thead><tbody>
+      <table><thead><tr><th className="gc-col-check" scope="col">Sel.</th><th scope="col">Almacén / Tracking</th><th scope="col">Referencia</th><th scope="col">Recepción</th><th scope="col">Estado</th><th scope="col">Darío Import</th><th scope="col">Tipo</th><th scope="col">Embalaje</th><th scope="col">Peso</th><th scope="col">Medidas L × A × H</th><th scope="col">Revisión</th></tr></thead><tbody>
       {visible.map(({r,data})=>{
-        const errors=erroresExportacionGlobal(data), status=estadoProveedor(r);
+        const errors=erroresExportacionGlobal(data), status=estadoProveedor(r), dario=estadoDario({r,data},verificaciones);
         return <tr key={r.id} className={seleccion[r.id]?"is-selected":""}>
           <td className="gc-col-check"><input type="checkbox" aria-label={"Seleccionar almacén "+r.almacen_id} checked={!!seleccion[r.id]} onChange={e=>setSeleccion(old=>({...old,[r.id]:e.target.checked}))}/></td>
           <td className="gc-col-id"><b>#{r.almacen_id}</b><small>{r.tracking}</small></td>
           <td data-label="Referencia">{r.detalle?.referencia_global||r.nombre_global||"—"}</td>
           <td data-label="Recepción" className="gc-nowrap">{r.fecha_miami?.slice(0,10)||"—"}</td>
           <td data-label="Estado"><span className={"gc-state-pill gc-status-"+status.code}><i aria-hidden="true"/>{status.label}</span></td>
+          <td data-label="Darío Import"><span className={"gc-state-pill "+(dario.estado==="registrado"?"gc-status-in_country":dario.estado==="no_encontrado"?"gc-status-on_hand":"gc-status-in_transit")}><i aria-hidden="true"/>{DARIO_LABELS[dario.estado]}</span>{dario.verificado_en&&<small>{new Date(dario.verificado_en).toLocaleDateString("es-NI",{timeZone:"America/Managua"})}</small>}</td>
           <td data-label="Tipo">{Number(data.ShipmentTypeCode)===2?"Aéreo":Number(data.ShipmentTypeCode)===1?"Marítimo":"—"}</td>
           <td data-label="Embalaje"><select className="gc-package-select" aria-label={"Embalaje almacén "+r.almacen_id} aria-invalid={errors.includes("PackageTypeCode")||undefined} value={data.PackageTypeCode??""} onChange={e=>field(r.id,"PackageTypeCode",e.target.value)}><option value="">Seleccionar…</option><option value="1">Caja</option><option value="2">Bolsa</option></select></td>
           <td data-label="Peso" className="gc-numeric">{data.WeightLb!==""?data.WeightLb+" lb":"—"}</td>
@@ -163,7 +194,7 @@ export default function GlobalConnectionExport({recepciones, cargando, mostrarTo
       <div className="gc-export-total"><strong>{selected.length} paquetes seleccionados</strong><span>{selected.length===0?"Selecciona los paquetes que deseas exportar.":incomplete.length?incomplete.length+" requieren revisión": "Listos para descargar"}</span></div>
       <div className="gc-export-footer-actions">
         {incomplete.length>0&&<button type="button" className="btn btn-secondary" onClick={()=>setAbierto(incomplete[0].r.id)}>Revisar pendientes</button>}
-        <button type="button" className="btn btn-primary gc-export-download" disabled={!selected.length||incomplete.length>0} onClick={exportar}><Download size={18}/> Descargar Excel</button>
+        <button type="button" className="btn btn-primary gc-export-download" disabled={!selected.length||incomplete.length>0||cargandoDario||verificandoDario} onClick={exportar}><Download size={18}/> Descargar Excel</button>
       </div>
     </footer>
   </section>;
