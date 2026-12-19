@@ -133,3 +133,20 @@ export async function importarLecturaGlobalConnection(items=[],auth={}){
   await registrarAuditoria({...auth,accion:"Importó lectura de Global Connection",modulo:"Paquetería",detalle:`${items.length} leídos · ${coincidencias} coincidencias · ${actualizados} estados avanzados · ${nuevos} nuevos · ${errores} errores`});
   return {total:items.length,coincidencias,nuevos,actualizados,sinCambios,finalizados,errores,detalle};
 }
+
+// La ausencia en el historial antiguo de Darío no prueba que un paquete no exista.
+export async function listarVerificacionesDarioGlobal(){
+  const all=[];
+  for(let from=0;;from+=500){
+    const {data,error}=await supabase.from("global_connection_dario_verificaciones").select("recepcion_id,almacen_id,tracking,estado,verificado_en,fuente").order("recepcion_id").range(from,from+499);
+    if(error)throw error;
+    all.push(...(data||[]));
+    if(!data||data.length<500)return all;
+  }
+}
+export async function verificarDarioGlobal(){
+  const {data,error}=await supabase.functions.invoke("global-connection-dario-check",{body:{}});
+  if(error){let detalle;try{detalle=await error.context?.json();}catch{}throw new Error(detalle?.error||error.message||"No se pudo consultar Darío.");}
+  if(!data?.ok)throw new Error(data?.error||"No se pudo consultar Darío.");
+  return data;
+}
