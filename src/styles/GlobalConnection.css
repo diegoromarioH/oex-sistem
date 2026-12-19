@@ -156,3 +156,27 @@
 .gc-dario-filter .gc-bulk-input {flex-wrap:wrap;}
 .gc-dario-filter .gc-bulk-input select {min-width:200px;}
 .gc-dario-filter .btn {display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;}
+
+/* Registro masivo OEX */
+.gc-register{display:grid;gap:16px}
+.gc-register-count{white-space:nowrap;font-size:.85rem;font-weight:700;color:#315f85;background:#edf5fc;border-radius:999px;padding:7px 12px}
+.gc-register-filters{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid var(--border,#e2e8f0);border-radius:12px;margin:0}
+.gc-register-filters legend{padding:0 5px;font-size:.82rem;font-weight:700}
+.gc-register-filters label,.gc-register-toolbar>label{display:flex;align-items:center;gap:8px;font-size:.85rem}
+.gc-register-filters label{padding:8px 12px;border:1px solid var(--border,#e2e8f0);border-radius:9px;cursor:pointer}
+.gc-register-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gc-register-toolbar>label:first-child{flex:1;min-width:220px}
+.gc-register-toolbar input:not([type=checkbox]){width:100%;min-width:0}
+.gc-register-card{display:grid;gap:12px;padding:15px;border-radius:12px}
+.gc-register-card.is-selected{border-color:#4085bd;background:rgba(64,133,189,.045)}
+.gc-register-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(130px,1fr) auto;align-items:center;gap:12px}
+.gc-register-row>label{display:flex;gap:10px;align-items:center;min-width:0}
+.gc-register-row>label>span,.gc-register-row>span:nth-child(2){display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.gc-register-row small,.gc-register-fields small{font-size:.75rem;color:var(--muted,#64748b)}
+.gc-register-status{color:#26734d;font-size:.8rem;font-weight:700}
+.gc-register-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+.gc-register-fields label{display:grid;gap:5px;align-content:start;font-size:.82rem;font-weight:600;min-width:0}
+.gc-register-fields select,.gc-register-toolbar input:not([type=checkbox]){border:1px solid var(--border,#d9dfe6);border-radius:8px;padding:9px;background:var(--surface,#fff);color:inherit;min-width:0;width:100%}
+.gc-register-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border,#e2e8f0);padding-top:16px;flex-wrap:wrap}
+.gc-register-footer p{font-size:.8rem;margin:4px 0 0}
+@media(max-width:680px){.gc-register-fields{grid-template-columns:1fr}.gc-register-row{grid-template-columns:1fr}.gc-register-footer button{width:100%}}
